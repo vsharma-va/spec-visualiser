@@ -445,6 +445,7 @@ Follow this EXACT Markdown format:
 
 ---
 title: <Feature Title>
+jira: <Jira Ticket Key, e.g. NH-250075>
 domain: <Banking Product Area>
 feature: <Ticket or Spec ID>
 owner: <Team or Pod Name>
@@ -457,6 +458,7 @@ direction: LR
 ## Node: <snake_case_node_id>
 type: <ui | endpoint | parser | service | display | error>
 title: <Concise Human Title>
+filePath: <Optional component or module path, e.g. components/AccountsTable>
 trigger: <Optional UI user action that initiates this node>
 method: <GET | POST | PUT | PATCH | DELETE (for endpoint nodes)>
 endpoint: <API route path (for endpoint nodes)>
@@ -482,10 +484,14 @@ summary: <1-2 sentence responsibility>
 ### Errors
 - <HTTP_CODE> | <ERROR_ENUM> | <target_error_node_id> | <Condition & impact>
 
+### Recovery
+- <Optional retry, fallback, or reconciliation behavior>
+
 ## Flows
 - <source_node_id> -> <target_node_id> : <Short transition label> [happy | success | error | async]
 
 Rules:
-1. Every UI interaction -> API Endpoint -> Payload -> Response -> Parsing Logic -> UI Display State must be explicitly represented.
-2. Every Endpoint node MUST define its 4xx/5xx error cases and link each to a dedicated \`type: error\` node describing exact UI fallback & recovery behavior.
-3. Keep node IDs lowercase snake_case and ensure every ID in \`## Flows\` matches a \`## Node: <id>\`.`;
+1. Include \`jira\` in frontmatter (displayed in the workbench header) and set \`direction\` to \`LR\` or \`TB\`.
+2. Every UI interaction -> API Endpoint -> Payload -> Response -> Parsing Logic -> UI Display State must be explicitly represented, with \`filePath\` included when referencing a UI component or module.
+3. Every Endpoint node MUST define its 4xx/5xx error cases in \`### Errors\` and link each to a dedicated \`type: error\` node describing exact UI fallback & recovery behavior.
+4. Keep node IDs lowercase snake_case and ensure every ID in \`## Flows\` matches a \`## Node: <id>\`.`;

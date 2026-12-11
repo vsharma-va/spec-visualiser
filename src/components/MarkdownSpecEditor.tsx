@@ -5,7 +5,6 @@ import {
   Check,
   Copy,
   Download,
-  FileCode2,
 } from 'lucide-react';
 import { ParseDiagnostic } from '../types/workflow';
 
@@ -67,20 +66,15 @@ export function MarkdownSpecEditor({
   };
 
   return (
-    <div className="flex flex-col h-full bg-white border-r border-slate-200">
+    <div className="flex flex-col h-full bg-white dark:bg-[#181B1F] border-r border-[#D9DDD6] dark:border-[#2D323B]">
       {/* Editor Header */}
-      <div className="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50/70">
+      <div className="px-4 py-3 border-b border-[#D9DDD6] dark:border-[#2D323B] flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 truncate font-mono">
-            <FileCode2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-            <span className="truncate">{fileName}</span>
+          <div className="text-xs font-semibold text-[#141917] dark:text-[#EAECEF] truncate">
+            {fileName}
           </div>
-          <div className="text-[11px] text-slate-500 tabular-nums mt-0.5 flex items-center gap-1.5">
-            <span>{lineCount} lines</span>
-            <span aria-hidden="true">·</span>
-            <span>{nodeCount} nodes</span>
-            <span aria-hidden="true">·</span>
-            <span>{edgeCount} flows</span>
+          <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0] tabular-nums mt-0.5">
+            {nodeCount} nodes, {edgeCount} flows, {lineCount} lines
           </div>
         </div>
 
@@ -88,17 +82,17 @@ export function MarkdownSpecEditor({
           <button
             type="button"
             onClick={handleCopy}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#141917] dark:text-[#EAECEF] bg-[#F6F7F5] dark:bg-[#21252B] border border-[#D9DDD6] dark:border-[#2D323B] rounded-md hover:bg-[#EDEFEA] dark:hover:bg-[#2A2F37] transition-colors whitespace-nowrap"
             title="Copy Markdown source"
           >
             {copied ? (
               <>
-                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                <Check className="w-3.5 h-3.5 text-[#157347] dark:text-[#48B884]" />
                 Copied
               </>
             ) : (
               <>
-                <Copy className="w-3.5 h-3.5 text-slate-500" />
+                <Copy className="w-3.5 h-3.5 text-[#5B645E] dark:text-[#8E96A0]" />
                 Copy
               </>
             )}
@@ -106,17 +100,17 @@ export function MarkdownSpecEditor({
           <button
             type="button"
             onClick={handleDownloadMd}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap"
-            title="Download .md file"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#141917] dark:text-[#EAECEF] bg-[#F6F7F5] dark:bg-[#21252B] border border-[#D9DDD6] dark:border-[#2D323B] rounded-md hover:bg-[#EDEFEA] dark:hover:bg-[#2A2F37] transition-colors whitespace-nowrap"
+            title="Download Markdown file"
           >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
+            <Download className="w-3.5 h-3.5 text-[#5B645E] dark:text-[#8E96A0]" />
             .md
           </button>
           <button
             type="button"
             onClick={onExportJson}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap"
-            title="Export structured JSON for coding agents"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#141917] dark:text-[#EAECEF] bg-[#F6F7F5] dark:bg-[#21252B] border border-[#D9DDD6] dark:border-[#2D323B] rounded-md hover:bg-[#EDEFEA] dark:hover:bg-[#2A2F37] transition-colors whitespace-nowrap"
+            title="Export parsed JSON"
           >
             JSON
           </button>
@@ -131,55 +125,59 @@ export function MarkdownSpecEditor({
           onChange={(e) => onChange(e.target.value)}
           spellCheck={false}
           aria-label="Feature workflow markdown specification"
-          className="w-full h-full resize-none p-4 font-mono text-[12px] leading-[1.65] text-slate-800 bg-white focus:outline-none selection:bg-blue-100"
+          className="w-full h-full resize-none p-5 font-mono text-[12px] leading-[1.7] text-[#141917] dark:text-[#D6DCE5] bg-[#FAFBF9] dark:bg-[#14171A] focus:outline-none selection:bg-[#0F52BA]/15 dark:selection:bg-[#5CA3FF]/25 placeholder:text-[#8E96A0]"
           placeholder="## Node: accounts_table&#10;type: ui&#10;title: Accounts Table&#10;..."
         />
       </div>
 
       {/* Parse Validation & Diagnostics Footer */}
       {diagnostics.length > 0 && (
-        <div className="border-t border-slate-200 bg-slate-50">
+        <div className="border-t border-[#D9DDD6] dark:border-[#2D323B] bg-[#F6F7F5] dark:bg-[#181B1F]">
           <button
             type="button"
             onClick={() => setShowDiagnostics((v) => !v)}
-            className="w-full px-4 py-2 flex items-center justify-between text-xs font-medium text-slate-800 hover:bg-slate-100/70 transition-colors"
+            className="w-full px-4 py-2 flex items-center justify-between text-xs font-medium text-[#141917] dark:text-[#EAECEF] hover:bg-[#EDEFEA] dark:hover:bg-[#21252B] transition-colors"
           >
             <span className="flex items-center gap-2">
               {errorCount > 0 ? (
-                <AlertCircle className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                <AlertCircle className="w-3.5 h-3.5 text-[#C2272D] dark:text-[#F06469] shrink-0" />
               ) : (
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                <AlertTriangle className="w-3.5 h-3.5 text-[#A86400] dark:text-[#E2A23B] shrink-0" />
               )}
               <span>
                 Validation{' '}
-                <span className="text-slate-500 font-normal tabular-nums">
-                  ({errorCount} {errorCount === 1 ? 'error' : 'errors'} ·{' '}
+                <span className="text-[#5B645E] dark:text-[#8E96A0] font-normal tabular-nums">
+                  ({errorCount} {errorCount === 1 ? 'error' : 'errors'},{' '}
                   {warningCount} {warningCount === 1 ? 'warning' : 'warnings'})
                 </span>
               </span>
             </span>
-            <span className="text-[11px] text-slate-500">
+            <span className="text-[11px] text-[#5B645E] dark:text-[#8E96A0]">
               {showDiagnostics ? 'Hide' : 'Show'}
             </span>
           </button>
 
           {showDiagnostics && (
-            <div className="max-h-36 overflow-y-auto border-t border-slate-200 divide-y divide-slate-100 bg-white">
+            <div className="max-h-36 overflow-y-auto border-t border-[#D9DDD6] dark:border-[#2D323B] divide-y divide-[#EDEFEA] dark:divide-[#21252B] bg-white dark:bg-[#14171A]">
               {diagnostics.map((d, idx) => (
                 <button
                   key={`${d.lineNumber}-${idx}`}
                   type="button"
                   onClick={() => jumpToLine(d.lineNumber)}
-                  className="w-full text-left px-4 py-2 flex items-start gap-2.5 text-xs hover:bg-slate-50 transition-colors"
+                  className="w-full text-left px-4 py-2 flex items-start gap-2.5 text-xs hover:bg-[#F6F7F5] dark:hover:bg-[#181B1F] transition-colors"
                 >
                   <span
                     className={`font-mono tabular-nums text-[11px] shrink-0 mt-0.5 ${
-                      d.severity === 'error' ? 'text-red-700' : 'text-amber-700'
+                      d.severity === 'error'
+                        ? 'text-[#C2272D] dark:text-[#F06469]'
+                        : 'text-[#A86400] dark:text-[#E2A23B]'
                     }`}
                   >
-                    L{d.lineNumber}
+                    Line {d.lineNumber}
                   </span>
-                  <span className="text-slate-700 leading-snug">{d.message}</span>
+                  <span className="text-[#141917] dark:text-[#D6DCE5] leading-snug">
+                    {d.message}
+                  </span>
                 </button>
               ))}
             </div>

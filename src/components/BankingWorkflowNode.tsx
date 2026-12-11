@@ -1,4 +1,4 @@
-import { memo, useCallback } from "react";
+import { memo } from "react";
 import { Handle, NodeProps, Position } from "@xyflow/react";
 import {
   AlertTriangle,
@@ -17,51 +17,50 @@ const NODE_TYPE_META: Record<
     label: string;
     icon: typeof LayoutGrid;
     accentText: string;
-    headerBg: string;
     selectedBorder: string;
   }
 > = {
   ui: {
-    label: "UI Component",
+    label: "Interface",
     icon: LayoutGrid,
-    accentText: "text-slate-700",
-    headerBg: "bg-slate-50/80",
-    selectedBorder: "border-purple-600 border-2 ring-4 ring-blue-600/40",
+    accentText: "text-[#5B645E] dark:text-[#8E96A0]",
+    selectedBorder:
+      "border-[#0F52BA] dark:border-[#5CA3FF] ring-2 ring-[#0F52BA]/20 dark:ring-[#5CA3FF]/25",
   },
   endpoint: {
     label: "API Endpoint",
     icon: Server,
-    accentText: "text-blue-700",
-    headerBg: "bg-blue-50/45",
-    selectedBorder: "border-blue-600 border-2 ring-4 ring-blue-600/40",
+    accentText: "text-[#0F52BA] dark:text-[#5CA3FF]",
+    selectedBorder:
+      "border-[#0F52BA] dark:border-[#5CA3FF] ring-2 ring-[#0F52BA]/20 dark:ring-[#5CA3FF]/25",
   },
   parser: {
-    label: "Response Parser",
+    label: "Parser",
     icon: ArrowRightLeft,
-    accentText: "text-indigo-700",
-    headerBg: "bg-indigo-50/45",
-    selectedBorder: "border-indigo-600 border-2 ring-4 ring-indigo-600/40",
+    accentText: "text-[#5B4B8A] dark:text-[#A393D6]",
+    selectedBorder:
+      "border-[#5B4B8A] dark:border-[#A393D6] ring-2 ring-[#5B4B8A]/20 dark:ring-[#A393D6]/25",
   },
   service: {
     label: "Core Service",
     icon: Database,
-    accentText: "text-amber-700",
-    headerBg: "bg-amber-50/45",
-    selectedBorder: "border-amber-600 border-2 ring-4 ring-amber-600/40",
+    accentText: "text-[#A86400] dark:text-[#E2A23B]",
+    selectedBorder:
+      "border-[#A86400] dark:border-[#E2A23B] ring-2 ring-[#A86400]/20 dark:ring-[#E2A23B]/25",
   },
   display: {
     label: "Display State",
     icon: MonitorCheck,
-    accentText: "text-emerald-700",
-    headerBg: "bg-emerald-50/45",
-    selectedBorder: "border-emerald-600 border-2 ring-4 ring-emerald-600/40",
+    accentText: "text-[#157347] dark:text-[#48B884]",
+    selectedBorder:
+      "border-[#157347] dark:border-[#48B884] ring-2 ring-[#157347]/20 dark:ring-[#48B884]/25",
   },
   error: {
     label: "Error State",
     icon: AlertTriangle,
-    accentText: "text-red-700",
-    headerBg: "bg-red-50/60",
-    selectedBorder: "border-red-600 border-2 ring-4 ring-red-600/40",
+    accentText: "text-[#C2272D] dark:text-[#F06469]",
+    selectedBorder:
+      "border-[#C2272D] dark:border-[#F06469] ring-2 ring-[#C2272D]/20 dark:ring-[#F06469]/25",
   },
 };
 
@@ -75,119 +74,75 @@ function BankingWorkflowNodeComponent({
   const meta = NODE_TYPE_META[spec.type];
   const Icon = meta.icon;
 
-  const summarySegments: string[] = [];
-  if (spec.payload) summarySegments.push("Payload");
-  if (spec.response) summarySegments.push("Response");
-  if (spec.parsingRules.length > 0) {
-    summarySegments.push(
-      `${spec.parsingRules.length} ${spec.parsingRules.length === 1 ? "mapping" : "mappings"}`,
-    );
-  }
-  if (spec.displayRules.length > 0) {
-    summarySegments.push(
-      `${spec.displayRules.length} ${spec.displayRules.length === 1 ? "UI rule" : "UI rules"}`,
-    );
-  }
-  if (spec.errorCases.length > 0) {
-    summarySegments.push(
-      `${spec.errorCases.length} ${spec.errorCases.length === 1 ? "error" : "errors"}`,
-    );
-  }
-
-  let borderClass = "border-slate-200 hover:border-slate-300";
+  let borderClass =
+    "border-[#D9DDD6] dark:border-[#2D323B] hover:border-[#AEB5AA] dark:hover:border-[#464E5C]";
   if (isSimActive) {
     borderClass =
       spec.type === "error"
-        ? "border-red-600 ring-2 ring-red-600/25 shadow-md"
-        : "border-blue-600 ring-2 ring-blue-600/25 shadow-md";
+        ? "border-[#C2272D] dark:border-[#F06469] ring-2 ring-[#C2272D]/25 dark:ring-[#F06469]/30"
+        : "border-[#0F52BA] dark:border-[#5CA3FF] ring-2 ring-[#0F52BA]/25 dark:ring-[#5CA3FF]/30";
   } else if (selected) {
     borderClass = meta.selectedBorder;
   } else if (isSimVisited) {
-    borderClass = "border-slate-400";
+    borderClass = "border-[#8E96A0] dark:border-[#565E6B]";
   }
 
   return (
     <div
-      className={`w-[300px] rounded-xl border bg-white text-left transition-all duration-150 shadow-xs ${borderClass} ${
-        isDimmed ? "opacity-35" : "opacity-100"
+      className={`w-[288px] rounded-lg border bg-white dark:bg-[#181B1F] text-left transition-colors duration-150 ${borderClass} ${
+        isDimmed ? "opacity-30" : "opacity-100"
       }`}
     >
       <Handle
         type="target"
         position={targetPosition}
-        className="!w-2.5 !h-2.5 !bg-slate-400 !border-2 !border-white"
+        className="!w-2 !h-2 !bg-[#8E96A0] dark:!bg-[#6E7681] !border-2 !border-white dark:!border-[#181B1F]"
       />
 
-      {spec.filePath && (
-        <div
-          className={`flex items-center justify-center px-3.5 py-2 border-b border-slate-100 rounded-t-[11px] ${meta.headerBg}`}
-        >
+      <div className="px-4 py-3.5 space-y-2">
+        {/* Level 1: Quiet role indicator + optional path */}
+        <div className="flex items-center justify-between gap-3">
           <span
-            className={`text-[11px] font-mono tabular-nums truncate ${meta.accentText}`}
+            className={`inline-flex items-center gap-1.5 text-[11px] font-medium whitespace-nowrap ${meta.accentText}`}
           >
-            {spec.filePath}
-          </span>
-        </div>
-      )}
-
-      {/* Quiet typographic header */}
-      <div
-        className={`flex items-center justify-between gap-2 px-3.5 py-2 border-b border-slate-100 rounded-t-[11px] ${meta.headerBg}`}
-      >
-        <div className="flex items-center gap-1.5 min-w-0">
-          <Icon className={`w-3.5 h-3.5 shrink-0 ${meta.accentText}`} />
-          <span
-            className={`text-[11px] font-semibold tracking-tight truncate ${meta.accentText}`}
-          >
+            <Icon className="w-3.5 h-3.5 shrink-0" />
             {meta.label}
           </span>
+          {spec.filePath && (
+            <span className="text-[11px] text-[#5B645E] dark:text-[#8E96A0] truncate max-w-[140px]">
+              {spec.filePath}
+            </span>
+          )}
         </div>
-        <span className="text-[11px] font-mono tabular-nums text-slate-500 truncate max-w-[110px]">
-          {spec.id}
-        </span>
-      </div>
 
-      {/* Body */}
-      <div className="px-3.5 py-2.5 space-y-2">
-        <div className="text-sm font-semibold text-slate-900 leading-snug truncate font-display">
+        {/* Level 2: Primary anchor title */}
+        <div className="text-[15px] font-semibold text-[#141917] dark:text-[#EAECEF] leading-snug truncate font-display">
           {spec.title}
         </div>
 
-        {spec.endpoint && (
-          <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-50 border border-slate-200/80 font-mono text-[11px] text-slate-800 truncate tabular-nums">
+        {/* Level 3: Single focused context */}
+        {spec.endpoint ? (
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#F6F7F5] dark:bg-[#111315] border border-[#D9DDD6] dark:border-[#2D323B] font-mono text-[11px] text-[#141917] dark:text-[#D6DCE5] truncate tabular-nums">
             {spec.method && (
-              <span className="font-semibold text-blue-700 shrink-0">
+              <span className="font-semibold text-[#0F52BA] dark:text-[#5CA3FF] shrink-0">
                 {spec.method}
               </span>
             )}
             <span className="truncate">{spec.endpoint}</span>
           </div>
+        ) : (
+          spec.summary && (
+            <p className="text-xs text-[#5B645E] dark:text-[#8E96A0] leading-relaxed line-clamp-2">
+              {spec.summary}
+            </p>
+          )
         )}
 
-        {spec.summary && (
-          <p className="text-xs text-slate-600 leading-relaxed line-clamp-2">
-            {spec.summary}
-          </p>
-        )}
-
-        {summarySegments.length > 0 && (
-          <div className="pt-1 border-t border-slate-100 flex items-center gap-1.5 flex-wrap text-[11px] text-slate-500 tabular-nums">
-            {summarySegments.map((seg, i) => (
-              <span key={seg} className="inline-flex items-center gap-1.5">
-                {i > 0 && (
-                  <span aria-hidden="true" className="text-slate-300">
-                    ·
-                  </span>
-                )}
-                <span
-                  className={
-                    seg.includes("error") ? "text-red-700 font-medium" : ""
-                  }
-                >
-                  {seg}
-                </span>
-              </span>
-            ))}
+        {/* Quiet failure count indicator only when documented */}
+        {spec.errorCases.length > 0 && (
+          <div className="pt-1 text-[11px] font-medium text-[#C2272D] dark:text-[#F06469] tabular-nums">
+            {spec.errorCases.length}{" "}
+            {spec.errorCases.length === 1 ? "error path" : "error paths"}
           </div>
         )}
       </div>
@@ -195,7 +150,7 @@ function BankingWorkflowNodeComponent({
       <Handle
         type="source"
         position={sourcePosition}
-        className="!w-2.5 !h-2.5 !bg-slate-500 !border-2 !border-white"
+        className="!w-2 !h-2 !bg-[#5B645E] dark:!bg-[#8E96A0] !border-2 !border-white dark:!border-[#181B1F]"
       />
     </div>
   );

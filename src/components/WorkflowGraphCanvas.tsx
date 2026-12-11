@@ -42,6 +42,7 @@ interface InnerCanvasProps {
   onSimNext: () => void;
   onSimStop: () => void;
   onDropMarkdownFile: (file: File) => void;
+  isDark: boolean;
 }
 
 const edgeTypes = {
@@ -64,6 +65,7 @@ function InnerGraphCanvas({
   onSimNext,
   onSimStop,
   onDropMarkdownFile,
+  isDark,
 }: InnerCanvasProps) {
   const { fitView } = useReactFlow();
   const [rfNodes, setRfNodes, onNodesChange] =
@@ -80,7 +82,6 @@ function InnerGraphCanvas({
     [edges],
   );
 
-  // Sync internal React Flow state only when Dagre layout/data props change
   useEffect(() => {
     const activeNodeId = selectedNodeIdRef.current;
     setRfNodes(
@@ -99,14 +100,13 @@ function InnerGraphCanvas({
         return {
           ...edge,
           style: isSelected
-            ? { ...edge.style, strokeWidth: 20, opacity: 1 }
+            ? { ...edge.style, strokeWidth: 3, opacity: 1 }
             : edge.style,
         };
       }),
     );
   }, [edges, setRfEdges]);
 
-  // Update only nodes/edges whose selection state actually changed (preserves object identity & dragged positions)
   useEffect(() => {
     setRfNodes((prev) => {
       let changed = false;
@@ -175,25 +175,25 @@ function InnerGraphCanvas({
       <div
         onDragOver={handleDragOver}
         onDrop={handleDrop}
-        className="h-full w-full flex flex-col items-center justify-center bg-slate-50 p-8 text-center"
+        className="h-full w-full flex flex-col items-center justify-center bg-[#F6F7F5] dark:bg-[#111315] p-8 text-center"
       >
-        <div className="max-w-md border border-dashed border-slate-300 bg-white rounded-xl p-8 space-y-3">
-          <div className="mx-auto w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center text-slate-600">
+        <div className="max-w-md border border-dashed border-[#D9DDD6] dark:border-[#2D323B] bg-white dark:bg-[#181B1F] rounded-lg p-8 space-y-3">
+          <div className="mx-auto w-10 h-10 rounded-md bg-[#EDEFEA] dark:bg-[#21252B] flex items-center justify-center text-[#5B645E] dark:text-[#8E96A0]">
             <FileUp className="w-5 h-5" />
           </div>
-          <h3 className="text-base font-semibold text-slate-900">
-            No workflow nodes parsed yet
+          <h3 className="text-base font-semibold text-[#141917] dark:text-[#EAECEF]">
+            No workflow nodes defined
           </h3>
-          <p className="text-sm text-slate-600 leading-relaxed">
+          <p className="text-sm text-[#5B645E] dark:text-[#8E96A0] leading-relaxed">
             Drop a{" "}
-            <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">
+            <code className="font-mono text-xs bg-[#EDEFEA] dark:bg-[#21252B] text-[#141917] dark:text-[#EAECEF] px-1.5 py-0.5 rounded">
               .md
             </code>{" "}
             specification file here or add{" "}
-            <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">
+            <code className="font-mono text-xs bg-[#EDEFEA] dark:bg-[#21252B] text-[#141917] dark:text-[#EAECEF] px-1.5 py-0.5 rounded">
               ## Node: id
             </code>{" "}
-            blocks in the Markdown editor.
+            blocks in the editor.
           </p>
         </div>
       </div>
@@ -204,7 +204,7 @@ function InnerGraphCanvas({
     <div
       onDragOver={handleDragOver}
       onDrop={handleDrop}
-      className="h-full w-full relative bg-slate-50"
+      className="h-full w-full relative bg-[#F6F7F5] dark:bg-[#111315]"
     >
       <SmartEdgeProvider nodes={rfNodes}>
         <ReactFlow
@@ -225,69 +225,71 @@ function InnerGraphCanvas({
           maxZoom={1.75}
           proOptions={{ hideAttribution: true }}
           edgeTypes={edgeTypes}
-          defaultEdgeOptions={{ type: 'smart' }}
+          defaultEdgeOptions={{ type: "smart" }}
+          colorMode={isDark ? "dark" : "light"}
         >
           <Background
             variant={BackgroundVariant.Dots}
-            gap={20}
-            size={1.25}
-            color="#2b2b2b"
+            gap={22}
+            size={1.2}
+            color={isDark ? "#252A32" : "#D4D8D1"}
           />
           <Controls showInteractive={false} />
           <MiniMap
             pannable
             zoomable
+            bgColor={isDark ? "#181B1F" : "#FFFFFF"}
+            maskColor={
+              isDark ? "rgba(17, 19, 21, 0.72)" : "rgba(246, 247, 245, 0.72)"
+            }
             nodeColor={(n) => {
               const d = n.data as FlowNodeData | undefined;
               const t = d?.spec?.type;
-              if (t === "error") return "#DC2626";
-              if (t === "endpoint") return "#2563EB";
-              if (t === "parser") return "#4F46E5";
-              if (t === "display") return "#16A34A";
-              if (t === "service") return "#D97706";
-              return "#475569";
+              if (t === "error") return isDark ? "#F06469" : "#C2272D";
+              if (t === "endpoint") return isDark ? "#5CA3FF" : "#0F52BA";
+              if (t === "parser") return isDark ? "#A393D6" : "#5B4B8A";
+              if (t === "display") return isDark ? "#48B884" : "#157347";
+              if (t === "service") return isDark ? "#E2A23B" : "#A86400";
+              return isDark ? "#6E7681" : "#5B645E";
             }}
           />
 
-          {/* Legend & Simulation Controls */}
+          {/* Quiet Drafting Legend */}
           <Panel position="bottom-left" className="!m-3">
-            <div className="bg-white/95 backdrop-blur-xs border border-slate-200 rounded-lg px-3 py-2 shadow-xs flex items-center gap-4 text-[11px] text-slate-600">
+            <div className="bg-white/95 dark:bg-[#181B1F]/95 border border-[#D9DDD6] dark:border-[#2D323B] rounded-md px-3 py-1.5 flex items-center gap-4 text-[11px] text-[#5B645E] dark:text-[#8E96A0]">
               <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <span className="w-4 h-0.5 bg-slate-700 inline-block" />
+                <span className="w-3.5 h-0.5 bg-[#0F52BA] dark:bg-[#5CA3FF] inline-block" />
                 Data flow
               </span>
               <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <span className="w-4 h-0.5 bg-emerald-600 inline-block" />
-                2xx Response
+                <span className="w-3.5 h-0.5 bg-[#157347] dark:bg-[#48B884] inline-block" />
+                Success
               </span>
               <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <span className="w-4 h-0.5 border-t-2 border-dashed border-red-600 inline-block" />
-                4xx/5xx Error
+                <span className="w-3.5 h-0.5 border-t-2 border-dashed border-[#C2272D] dark:border-[#F06469] inline-block" />
+                Error path
               </span>
             </div>
           </Panel>
 
           {simScenarioName && (
             <Panel position="top-center" className="!mt-3">
-              <div className="bg-white border border-slate-300 rounded-lg shadow-sm px-3.5 py-2 flex items-center gap-3 text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-slate-900 whitespace-nowrap">
+              <div className="bg-white dark:bg-[#181B1F] border border-[#D9DDD6] dark:border-[#2D323B] rounded-md px-3.5 py-2 flex items-center gap-3 text-xs">
+                <div className="flex items-center gap-2.5">
+                  <span className="font-semibold text-[#141917] dark:text-[#EAECEF] whitespace-nowrap">
                     {simScenarioName}
                   </span>
-                  <span className="text-slate-400" aria-hidden="true">
-                    ·
-                  </span>
-                  <span className="font-mono tabular-nums text-slate-600 whitespace-nowrap">
-                    Step {simStepIndex + 1} of {simStepTotal}
+                  <span className="font-mono tabular-nums text-[#5B645E] dark:text-[#8E96A0] whitespace-nowrap">
+                    {simStepIndex + 1} / {simStepTotal}
                   </span>
                 </div>
-                <div className="h-4 w-px bg-slate-200" />
+                <div className="h-4 w-px bg-[#D9DDD6] dark:bg-[#2D323B]" />
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={onSimPrev}
                     disabled={simStepIndex <= 0}
-                    className="p-1.5 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    className="p-1 rounded border border-[#D9DDD6] dark:border-[#2D323B] text-[#141917] dark:text-[#EAECEF] hover:bg-[#EDEFEA] dark:hover:bg-[#21252B] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                     aria-label="Previous simulation step"
                   >
                     <ChevronLeft className="w-3.5 h-3.5" />
@@ -296,7 +298,7 @@ function InnerGraphCanvas({
                     type="button"
                     onClick={onSimNext}
                     disabled={simStepIndex >= simStepTotal - 1}
-                    className="p-1.5 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    className="p-1 rounded border border-[#D9DDD6] dark:border-[#2D323B] text-[#141917] dark:text-[#EAECEF] hover:bg-[#EDEFEA] dark:hover:bg-[#21252B] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                     aria-label="Next simulation step"
                   >
                     <ChevronRight className="w-3.5 h-3.5" />
@@ -304,7 +306,7 @@ function InnerGraphCanvas({
                   <button
                     type="button"
                     onClick={onSimStop}
-                    className="ml-1 inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900 text-white hover:bg-slate-800 font-medium whitespace-nowrap transition-colors"
+                    className="ml-1 inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#141917] dark:bg-[#EAECEF] text-white dark:text-[#111315] hover:opacity-90 font-medium whitespace-nowrap transition-opacity"
                   >
                     <Square className="w-3 h-3" />
                     Stop

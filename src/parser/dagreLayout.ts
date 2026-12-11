@@ -6,16 +6,14 @@ import {
   WorkflowNodeSpec,
 } from "../types/workflow";
 
-const NODE_WIDTH = 300;
-const NODE_BASE_HEIGHT = 136;
+const NODE_WIDTH = 288;
+const NODE_BASE_HEIGHT = 104;
 
 function estimateNodeHeight(node: WorkflowNodeSpec): number {
   let height = NODE_BASE_HEIGHT;
-  if (node.endpoint) height += 26;
-  if (node.summary) height += 20;
-  if (node.payload || node.response || node.parsingRules.length > 0) {
-    height += 24;
-  }
+  if (node.endpoint) height += 28;
+  if (node.summary && !node.endpoint) height += 20;
+  if (node.errorCases.length > 0) height += 20;
   return height;
 }
 
@@ -34,6 +32,7 @@ export function buildLayoutGraph(
   simVisitedNodeIds: Set<string>,
   simVisitedEdgeIds: Set<string>,
   pathFilter: "all" | "happy" | "error",
+  isDark = false,
 ): { nodes: Node<FlowNodeData>[]; edges: Edge[] } {
   const filteredEdges = edgeSpecs.filter((edge) => {
     if (pathFilter === "happy") return edge.kind !== "error";
@@ -120,16 +119,72 @@ export function buildLayoutGraph(
     const isAsync = edge.kind === "async";
     const isHighlighted = simVisitedEdgeIds.has(edge.id);
 
-    const strokeColor = isError
-      ? "#DC2626"
-      : isSuccess
-        ? "#16A34A"
-        : isAsync
-          ? "#D97706"
-          : "#07f3f7";
+    const strokeColor = isDark
+      ? isError
+        ? "#F06469"
+        : isSuccess
+          ? "#48B884"
+          : isAsync
+            ? "#E2A23B"
+            : "#5CA3FF"
+      : isError
+        ? "#C2272D"
+        : isSuccess
+          ? "#157347"
+          : isAsync
+            ? "#A86400"
+            : "#0F52BA";
+
+    const labelFill = isDark
+      ? isError
+        ? "#F8A5A8"
+        : isSuccess
+          ? "#8EDCB6"
+          : isAsync
+            ? "#F2C678"
+            : "#D6DCE5"
+      : isError
+        ? "#931B20"
+        : isSuccess
+          ? "#105534"
+          : isAsync
+            ? "#7D4A00"
+            : "#141917";
+
+    const labelBgFill = isDark
+      ? isError
+        ? "#2A1517"
+        : isSuccess
+          ? "#12261E"
+          : isAsync
+            ? "#281F12"
+            : "#181B1F"
+      : isError
+        ? "#FDF2F2"
+        : isSuccess
+          ? "#EFF8F3"
+          : isAsync
+            ? "#FCF6EB"
+            : "#FFFFFF";
+
+    const labelBorderStroke = isDark
+      ? isError
+        ? "#5C2629"
+        : isSuccess
+          ? "#234C3A"
+          : isAsync
+            ? "#57401B"
+            : "#2D323B"
+      : isError
+        ? "#F2C6C8"
+        : isSuccess
+          ? "#BEE0CD"
+          : isAsync
+            ? "#EBD3A4"
+            : "#D9DDD6";
 
     const opacity =
-      isSimulationRunning && !isHighlighted ? 0.22 : isError ? 0.92 : 0.85;
+      isSimulationRunning && !isHighlighted ? 0.22 : isError ? 0.94 : 0.88;
 
     return {
       id: edge.id,
@@ -140,29 +195,29 @@ export function buildLayoutGraph(
       data: { spec: edge },
       markerEnd: {
         type: MarkerType.ArrowClosed,
-        width: 16,
-        height: 16,
+        width: 15,
+        height: 15,
         color: strokeColor,
       },
       style: {
         stroke: strokeColor,
-        strokeWidth: isHighlighted ? 3.5 : 1.75,
+        strokeWidth: isHighlighted ? 3 : 1.6,
         strokeDasharray: isError ? "6 4" : isAsync ? "4 4" : undefined,
         opacity,
       },
       labelStyle: {
-        fill: isError ? "#991B1B" : isSuccess ? "#166534" : "#1E293B",
+        fill: labelFill,
         fontSize: 11,
-        fontWeight: 600,
-        fontFamily: "JetBrains Mono, monospace",
+        fontWeight: 500,
+        fontFamily: "Public Sans, sans-serif",
       },
       labelBgStyle: {
-        fill: isError ? "#FEF2F2" : isSuccess ? "#F0FDF4" : "#FFFFFF",
+        fill: labelBgFill,
         fillOpacity: 0.96,
-        stroke: isError ? "#FECACA" : isSuccess ? "#BBF7D0" : "#E2E8F0",
+        stroke: labelBorderStroke,
         strokeWidth: 1,
       },
-      labelBgPadding: [6, 3] as [number, number],
+      labelBgPadding: [7, 3] as [number, number],
     };
   });
 

@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownUp,
   ArrowLeftRight,
+  Moon,
   Play,
   RotateCcw,
+  Sun,
   Upload,
 } from "lucide-react";
 import { BANKING_PRESETS } from "./data/bankingPresets";
@@ -17,6 +19,7 @@ import { WorkflowGraphCanvas } from "./components/WorkflowGraphCanvas";
 
 type WorkspaceMode = "split" | "graph" | "editor";
 type PathFilter = "all" | "happy" | "error";
+type ThemeMode = "light" | "dark";
 
 interface SimulationPath {
   id: string;
@@ -27,6 +30,7 @@ interface SimulationPath {
 
 const STORAGE_KEY_MD = "ledgerflow_spec_markdown_v1";
 const STORAGE_KEY_FILENAME = "ledgerflow_spec_filename_v1";
+const STORAGE_KEY_THEME = "ledgerflow_theme_v1";
 
 function computeSimulationPaths(workflow: ParsedWorkflow): SimulationPath[] {
   const paths: SimulationPath[] = [];
@@ -151,17 +155,32 @@ export default function App() {
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
 
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    const stored = localStorage.getItem(STORAGE_KEY_THEME);
+    if (stored === "light" || stored === "dark") return stored;
+    return window.matchMedia?.("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light";
+  });
+
+  const isDark = theme === "dark";
+
   // Simulation state
   const [activeSimPath, setActiveSimPath] = useState<SimulationPath | null>(
     null,
   );
   const [simStepIndex, setSimStepIndex] = useState(0);
 
-  // Persist edits to localStorage
+  // Persist edits & theme to localStorage
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY_MD, markdown);
     localStorage.setItem(STORAGE_KEY_FILENAME, fileName);
   }, [markdown, fileName]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", isDark);
+    localStorage.setItem(STORAGE_KEY_THEME, theme);
+  }, [isDark, theme]);
 
   const workflow = useMemo(() => parseWorkflowMarkdown(markdown), [markdown]);
   const effectiveDirection: LayoutDirection =
@@ -209,6 +228,7 @@ export default function App() {
         simVisitedNodeIds,
         simVisitedEdgeIds,
         pathFilter,
+        isDark,
       ),
     [
       workflow.nodes,
@@ -218,6 +238,7 @@ export default function App() {
       simVisitedNodeIds,
       simVisitedEdgeIds,
       pathFilter,
+      isDark,
     ],
   );
 
@@ -301,7 +322,7 @@ export default function App() {
   };
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-slate-50 text-slate-900">
+    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#F6F7F5] dark:bg-[#111315] text-[#141917] dark:text-[#EAECEF]">
       {/* Hidden file input for .md upload */}
       <input
         ref={fileInputRef}
@@ -311,14 +332,10 @@ export default function App() {
         className="hidden"
       />
 
-      <div className="h-14 shrink-0 bg-white border-b border-slate-200 px-5 flex items-center justify-center">
-        <span className="text-base font-bold">{workflow.metadata.jira}: {workflow.metadata.title}</span>
-      </div>
-
       {/* Top Navigation Bar (Strict 3-zone contract) */}
-      <header className="h-14 shrink-0 bg-white border-b border-slate-200 px-5 flex items-center justify-between gap-8">
+      <header className="h-13 shrink-0 bg-white dark:bg-[#181B1F] border-b border-[#D9DDD6] dark:border-[#2D323B] px-5 flex items-center justify-between gap-8">
         {/* Zone 1: Brand Wordmark only */}
-        <div className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 font-display">
+        <div className="text-base font-bold tracking-tight text-[#141917] dark:text-[#EAECEF] whitespace-nowrap shrink-0 font-display">
           LedgerFlow Spec
         </div>
 
@@ -329,8 +346,8 @@ export default function App() {
             onClick={() => setWorkspaceMode("split")}
             className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
               workspaceMode === "split"
-                ? "border-slate-900 text-slate-900"
-                : "border-transparent text-slate-600 hover:text-slate-900"
+                ? "border-[#0F52BA] dark:border-[#5CA3FF] text-[#141917] dark:text-[#EAECEF]"
+                : "border-transparent text-[#5B645E] dark:text-[#8E96A0] hover:text-[#141917] dark:hover:text-[#EAECEF]"
             }`}
           >
             Split Workbench
@@ -340,8 +357,8 @@ export default function App() {
             onClick={() => setWorkspaceMode("graph")}
             className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
               workspaceMode === "graph"
-                ? "border-slate-900 text-slate-900"
-                : "border-transparent text-slate-600 hover:text-slate-900"
+                ? "border-[#0F52BA] dark:border-[#5CA3FF] text-[#141917] dark:text-[#EAECEF]"
+                : "border-transparent text-[#5B645E] dark:text-[#8E96A0] hover:text-[#141917] dark:hover:text-[#EAECEF]"
             }`}
           >
             Graph Canvas
@@ -351,8 +368,8 @@ export default function App() {
             onClick={() => setWorkspaceMode("editor")}
             className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
               workspaceMode === "editor"
-                ? "border-slate-900 text-slate-900"
-                : "border-transparent text-slate-600 hover:text-slate-900"
+                ? "border-[#0F52BA] dark:border-[#5CA3FF] text-[#141917] dark:text-[#EAECEF]"
+                : "border-transparent text-[#5B645E] dark:text-[#8E96A0] hover:text-[#141917] dark:hover:text-[#EAECEF]"
             }`}
           >
             Markdown Spec
@@ -360,9 +377,9 @@ export default function App() {
           <button
             type="button"
             onClick={() => setGuideOpen(true)}
-            className="py-1 border-b-2 border-transparent text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+            className="py-1 border-b-2 border-transparent text-[#5B645E] dark:text-[#8E96A0] hover:text-[#141917] dark:hover:text-[#EAECEF] transition-colors whitespace-nowrap shrink-0"
           >
-            AI Prompt Guide
+            Prompt Guide
           </button>
         </nav>
 
@@ -371,7 +388,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium text-white dark:text-[#111315] bg-[#0F52BA] dark:bg-[#4C9AFF] rounded-md hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
           >
             <Upload className="w-3.5 h-3.5" />
             Import .md
@@ -379,21 +396,49 @@ export default function App() {
         </div>
       </header>
 
-      {/* Workspace Controls Toolbar (below header) */}
-      <div className="shrink-0 bg-white border-b border-slate-200 px-5 py-2.5 flex flex-wrap items-center justify-between gap-3">
-        {/* Preset Selector & Reset */}
-        <div className="flex items-center gap-2 min-w-0">
-          <label
-            htmlFor="preset-select"
-            className="text-xs font-medium text-slate-500 whitespace-nowrap"
+      {/* Feature Context & Controls Bar */}
+      <div className="shrink-0 bg-[#FAFBF9] dark:bg-[#14171A] border-b border-[#D9DDD6] dark:border-[#2D323B] px-5 py-2.5 flex flex-wrap items-center justify-between gap-4">
+        {/* Left: Primary Feature Heading + Theme Toggle */}
+        <div className="flex items-center gap-3 min-w-0">
+          <h1 className="text-[15px] font-semibold text-[#141917] dark:text-[#EAECEF] truncate font-display">
+            {workflow.metadata.jira && (
+              <span className="text-[#5B645E] dark:text-[#8E96A0] font-medium mr-1.5">
+                {workflow.metadata.jira}:
+              </span>
+            )}
+            {workflow.metadata.title}
+          </h1>
+          <button
+            type="button"
+            onClick={() =>
+              setTheme((prev) => (prev === "dark" ? "light" : "dark"))
+            }
+            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+            title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border border-[#D9DDD6] dark:border-[#2D323B] bg-white dark:bg-[#181B1F] text-[#5B645E] dark:text-[#8E96A0] hover:text-[#141917] dark:hover:text-[#EAECEF] hover:bg-[#EDEFEA] dark:hover:bg-[#21252B] transition-colors whitespace-nowrap shrink-0"
           >
-            Blueprint
-          </label>
+            {isDark ? (
+              <>
+                <Sun className="w-3.5 h-3.5 text-[#E2A23B]" />
+                Light
+              </>
+            ) : (
+              <>
+                <Moon className="w-3.5 h-3.5 text-[#5B645E]" />
+                Dark
+              </>
+            )}
+          </button>
+        </div>
+
+        {/* Right: Quiet Workspace Controls */}
+        <div className="flex flex-wrap items-center gap-2">
           <select
             id="preset-select"
+            aria-label="Select blueprint"
             value={activePresetId}
             onChange={(e) => handleLoadPreset(e.target.value)}
-            className="text-xs font-medium text-slate-900 bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-600/20 max-w-[260px] truncate"
+            className="h-8 text-xs font-medium text-[#141917] dark:text-[#EAECEF] bg-white dark:bg-[#181B1F] border border-[#D9DDD6] dark:border-[#2D323B] rounded-md px-2.5 focus:outline-none focus:ring-2 focus:ring-[#0F52BA]/25 dark:focus:ring-[#5CA3FF]/30 max-w-[230px] truncate"
           >
             {BANKING_PRESETS.map((preset) => (
               <option key={preset.id} value={preset.id}>
@@ -401,58 +446,59 @@ export default function App() {
               </option>
             ))}
             {activePresetId === "custom" && (
-              <option value="custom">Loaded: {fileName}</option>
+              <option value="custom">{fileName}</option>
             )}
           </select>
 
           <button
             type="button"
             onClick={handleResetCurrentPreset}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 border border-slate-200 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap"
-            title="Reload preset markdown"
+            className="h-8 inline-flex items-center gap-1 px-2.5 text-xs font-medium text-[#5B645E] dark:text-[#8E96A0] hover:text-[#141917] dark:hover:text-[#EAECEF] border border-[#D9DDD6] dark:border-[#2D323B] bg-white dark:bg-[#181B1F] rounded-md hover:bg-[#EDEFEA] dark:hover:bg-[#21252B] transition-colors whitespace-nowrap"
+            title="Reset to preset markdown"
           >
             <RotateCcw className="w-3 h-3" />
             Reset
           </button>
-        </div>
 
+          <div
+            className="h-4 w-px bg-[#D9DDD6] dark:bg-[#2D323B] mx-0.5 hidden sm:block"
+            aria-hidden="true"
+          />
 
-        {/* Graph Filters, Layout & Flow Walkthrough */}
-        <div className="flex flex-wrap items-center gap-2.5">
           {/* Segmented Path Filter */}
-          <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-lg border border-slate-200/70">
+          <div className="h-8 flex items-center gap-0.5 p-0.5 bg-[#EDEFEA] dark:bg-[#21252B] rounded-md border border-[#D9DDD6] dark:border-[#2D323B]">
             <button
               type="button"
               onClick={() => setPathFilter("all")}
-              className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+              className={`h-full px-2.5 text-xs font-medium rounded-sm transition-colors whitespace-nowrap ${
                 pathFilter === "all"
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-white dark:bg-[#181B1F] text-[#141917] dark:text-[#EAECEF]"
+                  : "text-[#5B645E] dark:text-[#8E96A0] hover:text-[#141917] dark:hover:text-[#EAECEF]"
               }`}
             >
-              All Paths
+              All
             </button>
             <button
               type="button"
               onClick={() => setPathFilter("happy")}
-              className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+              className={`h-full px-2.5 text-xs font-medium rounded-sm transition-colors whitespace-nowrap ${
                 pathFilter === "happy"
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-white dark:bg-[#181B1F] text-[#141917] dark:text-[#EAECEF]"
+                  : "text-[#5B645E] dark:text-[#8E96A0] hover:text-[#141917] dark:hover:text-[#EAECEF]"
               }`}
             >
-              Happy Path
+              Happy
             </button>
             <button
               type="button"
               onClick={() => setPathFilter("error")}
-              className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+              className={`h-full px-2.5 text-xs font-medium rounded-sm transition-colors whitespace-nowrap ${
                 pathFilter === "error"
-                  ? "bg-white text-red-700 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-white dark:bg-[#181B1F] text-[#C2272D] dark:text-[#F06469]"
+                  : "text-[#5B645E] dark:text-[#8E96A0] hover:text-[#141917] dark:hover:text-[#EAECEF]"
               }`}
             >
-              Error Paths
+              Errors
             </button>
           </div>
 
@@ -464,17 +510,17 @@ export default function App() {
               setDirectionOverride(next);
               setLayoutVersion((v) => v + 1);
             }}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap"
+            className="h-8 inline-flex items-center gap-1.5 px-2.5 text-xs font-medium text-[#141917] dark:text-[#EAECEF] bg-white dark:bg-[#181B1F] border border-[#D9DDD6] dark:border-[#2D323B] rounded-md hover:bg-[#EDEFEA] dark:hover:bg-[#21252B] transition-colors whitespace-nowrap"
             title="Toggle graph flow orientation"
           >
             {effectiveDirection === "LR" ? (
               <>
-                <ArrowLeftRight className="w-3.5 h-3.5 text-slate-500" />
+                <ArrowLeftRight className="w-3.5 h-3.5 text-[#5B645E] dark:text-[#8E96A0]" />
                 Left to Right
               </>
             ) : (
               <>
-                <ArrowDownUp className="w-3.5 h-3.5 text-slate-500" />
+                <ArrowDownUp className="w-3.5 h-3.5 text-[#5B645E] dark:text-[#8E96A0]" />
                 Top to Bottom
               </>
             )}
@@ -483,7 +529,7 @@ export default function App() {
           {/* Flow Walkthrough Launcher */}
           {simulationPaths.length > 0 && (
             <div className="flex items-center gap-1.5">
-              <Play className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+              <Play className="w-3.5 h-3.5 text-[#0F52BA] dark:text-[#5CA3FF] shrink-0" />
               <select
                 aria-label="Simulate workflow path"
                 value={activeSimPath?.id ?? ""}
@@ -495,9 +541,9 @@ export default function App() {
                     handleStartSimulation(e.target.value);
                   }
                 }}
-                className="text-xs font-medium text-slate-800 bg-white border border-slate-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-600/20 max-w-[210px] truncate"
+                className="h-8 text-xs font-medium text-[#141917] dark:text-[#EAECEF] bg-white dark:bg-[#181B1F] border border-[#D9DDD6] dark:border-[#2D323B] rounded-md px-2.5 focus:outline-none focus:ring-2 focus:ring-[#0F52BA]/25 dark:focus:ring-[#5CA3FF]/30 max-w-[190px] truncate"
               >
-                <option value="">Walkthrough Scenario…</option>
+                <option value="">Walkthrough…</option>
                 {simulationPaths.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.label}
@@ -517,7 +563,7 @@ export default function App() {
             className={
               workspaceMode === "editor"
                 ? "flex-1 min-w-0 h-full"
-                : "w-[380px] xl:w-[430px] shrink-0 h-full hidden lg:block"
+                : "w-[360px] xl:w-[410px] shrink-0 h-full hidden lg:block"
             }
           >
             <MarkdownSpecEditor
@@ -562,12 +608,13 @@ export default function App() {
                 setSimStepIndex(0);
               }}
               onDropMarkdownFile={loadFile}
+              isDark={isDark}
             />
           </div>
         )}
 
         {/* Right: Node & Contract Inspector (Desktop) */}
-        <div className="w-[330px] xl:w-[370px] shrink-0 h-full hidden md:block">
+        <div className="w-[320px] xl:w-[360px] shrink-0 h-full hidden md:block">
           <NodeInspectorPanel
             workflow={workflow}
             selectedNodeId={selectedNodeId}
@@ -585,7 +632,7 @@ export default function App() {
 
         {/* Mobile / Small Screen Inspector Drawer */}
         {(selectedNodeId || selectedEdgeId) && (
-          <div className="fixed inset-y-0 right-0 z-40 w-full max-w-sm bg-white shadow-xl md:hidden">
+          <div className="fixed inset-y-0 right-0 z-40 w-full max-w-sm bg-white dark:bg-[#181B1F] shadow-xl md:hidden">
             <NodeInspectorPanel
               workflow={workflow}
               selectedNodeId={selectedNodeId}

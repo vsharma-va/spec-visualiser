@@ -1,13 +1,22 @@
 @import "tailwindcss";
 @import "@xyflow/react/dist/style.css";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "Public Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
+  html {
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
   html,
   body,
   #root {
@@ -15,9 +24,16 @@
     margin: 0;
     padding: 0;
     font-family: var(--font-sans);
-    background-color: #f8fafc;
-    color: #0f172a;
+    background-color: #f6f7f5;
+    color: #141917;
     -webkit-font-smoothing: antialiased;
+  }
+
+  html.dark,
+  html.dark body,
+  html.dark #root {
+    background-color: #111315;
+    color: #eaecef;
   }
 
   h1,
@@ -32,34 +48,54 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* React Flow clean architectural styling */
+/* React Flow architectural drafting styling */
 .react-flow__node {
   cursor: pointer;
 }
 
 .react-flow__controls {
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  box-shadow: none;
+  border: 1px solid #d9ddd6;
+  border-radius: 6px;
   overflow: hidden;
 }
 
 .react-flow__controls-button {
   background: #ffffff;
-  border-bottom: 1px solid #e2e8f0;
-  color: #334155;
+  border-bottom: 1px solid #d9ddd6;
+  color: #5b645e;
 }
 
 .react-flow__controls-button:hover {
-  background: #f8fafc;
-  color: #0f172a;
+  background: #edefea;
+  color: #141917;
+}
+
+.dark .react-flow__controls {
+  border-color: #2d323b;
+}
+
+.dark .react-flow__controls-button {
+  background: #181b1f;
+  border-bottom-color: #2d323b;
+  color: #8e96a0;
+  fill: currentColor;
+}
+
+.dark .react-flow__controls-button:hover {
+  background: #21252b;
+  color: #eaecef;
 }
 
 .react-flow__minimap {
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  border: 1px solid #d9ddd6;
+  border-radius: 6px;
   overflow: hidden;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  box-shadow: none;
+}
+
+.dark .react-flow__minimap {
+  border-color: #2d323b;
 }
 
 .react-flow__edge-textbg {

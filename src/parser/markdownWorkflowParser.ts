@@ -135,6 +135,8 @@ export function parseWorkflowMarkdown(markdown: string): ParsedWorkflow {
 
   const metadata: WorkflowMetadata = {
     title: "Untitled Feature Flow",
+    domain: "Banking Workflow",
+    feature: "Feature Spec",
     owner: "Engineering Pod",
     direction: "LR",
     jira: "",
@@ -152,8 +154,12 @@ export function parseWorkflowMarkdown(markdown: string): ParsedWorkflow {
         const key = kv[1].toLowerCase();
         const val = kv[2].trim().replace(/^["']|["']$/g, "");
         if (key === "title") metadata.title = val;
-        else if (key === "jira") metadata.jira = val;
-        else if (key === "owner") metadata.owner = val;
+        else if (key === "domain") metadata.domain = val;
+        else if (key === "feature") metadata.feature = val;
+        else if (key === "jira") {
+          metadata.jira = val;
+          if (metadata.feature === "Feature Spec") metadata.feature = val;
+        } else if (key === "owner") metadata.owner = val;
         else if (key === "direction") {
           const upper = val.toUpperCase();
           metadata.direction =

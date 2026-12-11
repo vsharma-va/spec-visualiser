@@ -52,9 +52,12 @@ export interface ParseDiagnostic {
 
 export interface WorkflowMetadata {
   title: string;
+  domain: string;
+  feature: string;
   owner: string;
   jira: string;
   direction: LayoutDirection;
+  overview?: string;
 }
 
 export interface ParsedWorkflow {
