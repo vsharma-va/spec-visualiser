@@ -1,0 +1,6 @@
+{
+  "name": "LedgerFlow Spec",
+  "description": "Parse AI-generated banking feature markdown blueprints into interactive architecture and error-state workflow graphs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
