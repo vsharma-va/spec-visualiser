@@ -32,6 +32,8 @@ export interface WorkflowNodeSpec {
   errorCases: NodeErrorCase[];
   recovery?: string;
   lineNumber: number;
+  snippet?: string;
+  snippetLanguage?: string;
 }
 
 export interface WorkflowEdgeSpec {

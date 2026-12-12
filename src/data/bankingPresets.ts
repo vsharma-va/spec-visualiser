@@ -437,6 +437,223 @@ summary: Guarantees UI never displays a false frozen state if processor rejected
 - patch_card_controls_api -> err_processor_sync : 502 Sync Failed (Rollback) [error]
 `,
   },
+  {
+    id: "business-insights-sso",
+    fileName: "business-insights-sso-workflow.md",
+    name: "Business Insights SSO & Web Components",
+    domain: "Commercial Analytics",
+    markdown: `---
+title: Business Insights Menu, SSO-Out & Web Component Host
+jira: NH-270025
+domain: Commercial Banking · Analytics Workspace
+feature: NH-270025
+owner: Digital Banking Platform Pod
+direction: LR
+---
+
+# Overview
+Defines how the existing Navigation Menu loads available menu items from /menu, initiates an outbound SSO handshake when Business Insights is selected, navigates to /bussinessInsights, and mounts remote web components inside the existing WebComponentHost workspace using the returned token and bundle URLs.
+
+## Node: navigation_menu_ui
+type: ui
+title: Navigation Menu
+filePath: components/NavigationMenu
+trigger: App shell mounts to load menu items; user clicks "Business Insights" menu item
+summary: Existing sidebar navigation component that renders entitled menu items and triggers SSO-out handoff before routing.
+
+### Displays
+- Render skeleton menu slots while GET /menu is in flight
+- Display menu items returned from /menu including "Business Insights"
+- Show loading indicator on "Business Insights" item during SSO-out exchange
+
+## Node: fetch_menu_api
+type: endpoint
+title: Fetch Navigation Menu
+method: GET
+endpoint: /menu
+auth: Bearer JWT (session cookie or Authorization header)
+summary: Returns entitled workspace menu items, route targets, and whether each item requires outbound SSO federation.
+
+### Response
+\`\`\`json
+{
+  "menuItems": [
+    {
+      "id": "accounts",
+      "label": "Operating Accounts",
+      "route": "/accounts",
+      "requiresSsoOut": false
+    },
+    {
+      "id": "business_insights",
+      "label": "Business Insights",
+      "route": "/bussinessInsights",
+      "requiresSsoOut": true,
+      "ssoTargetApp": "analytics_mfe_suite"
+    }
+  ]
+}
+\`\`\`
+
+### Errors
+- 401 | SESSION_EXPIRED | err_menu_unauthorized | User session is missing or expired when loading navigation menu
+
+## Node: sso_out_api
+type: endpoint
+title: Initiate SSO-Out Handshake
+method: POST
+endpoint: /api/v2/sso/out
+auth: Bearer JWT + Active Portal Session
+summary: Exchanges portal identity for a short-lived analytics token and returns the remote web-component manifest and bundle URLs.
+
+### Payload
+\`\`\`json
+{
+  "targetApp": "analytics_mfe_suite",
+  "requestedRoute": "/bussinessInsights",
+  "menuItemId": "business_insights"
+}
+\`\`\`
+
+### Response
+\`\`\`json
+{
+  "ssoStatus": "AUTHENTICATED",
+  "redirectRoute": "/bussinessInsights",
+  "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.scoped_insights_token",
+  "tokenExpiresInSec": 900,
+  "webComponents": [
+    {
+      "id": "cashflow_summary",
+      "tagName": "insights-cashflow-summary",
+      "url": "https://cdn.insights.bank.internal/mfe/v2/cashflow-summary.js",
+      "integrity": "sha384-oqVuAfXRKap7fdgcCY5uykM6+R9GqQ8K/uxy9rx7HNQlGYl1kPzQho1wx4JwY8w",
+      "slot": "top-summary"
+    },
+    {
+      "id": "spend_forecast_chart",
+      "tagName": "insights-spend-forecast",
+      "url": "https://cdn.insights.bank.internal/mfe/v2/spend-forecast.js",
+      "integrity": "sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM",
+      "slot": "main-canvas"
+    }
+  ]
+}
+\`\`\`
+
+### Errors
+- 403 | SSO_ACCESS_DENIED | err_sso_denied | User lacks Business Insights entitlement or SSO assertion was rejected
+- 502 | SSO_PROVIDER_UNAVAILABLE | err_sso_unavailable | Upstream identity provider or analytics federation service timed out
+
+## Node: parse_web_components
+type: parser
+title: Parse Component Manifest
+filePath: utils/parseWebComponentManifest
+summary: Validates returned bundle URLs against the trusted CDN allowlist and prepares host props with the scoped token.
+
+### Snippet
+\`\`\`typescript
+  for (const edge of filteredEdges) {
+    if (visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target)) {
+-     dagreGraph.setEdge(edge.source, edge.target, {
+-       label: edge.label,
+-       labelpos: "c",
+-       width: edge.label.length * 8 + 20,
+-       height: 32,
+-     });
++     if (visibleNodeIds.has(edge.source)) {
++       dagreGraph.setEdge(edge.source, edge.target, {
++         label: edge.labelText,
++         labelpos: "c",
++         width: edge.labelText.length * 10 + 20,
++         height: 32,
++       });
++     }
+    }
+  }
+\`\`\`
+
+### Parsing
+- token -> authToken prop passed into WebComponentHost (kept in memory only)
+- webComponents[].url -> verify HTTPS and trusted *.bank.internal origin before script injection
+- webComponents[].tagName -> validate kebab-case custom element tag before mounting
+- webComponents[].slot -> group widgets into top-summary and main-canvas workspace regions
+
+## Node: business_insights_route
+type: ui
+title: Business Insights Route
+filePath: routes/BussinessInsightsPage
+trigger: Router navigates to /bussinessInsights after SSO-out succeeds
+summary: Workspace route container that receives the parsed component list and token and mounts them via WebComponentHost.
+
+### Displays
+- Navigate to /bussinessInsights upon 200 OK from SSO-out
+- Pass scoped token and validated webComponents manifest into WebComponentHost
+- Redirect cleanly back to /menu fallback if in-memory SSO token expires or is missing on direct refresh
+
+## Node: web_component_host
+type: display
+title: WebComponentHost Workspace
+filePath: components/WebComponentHost
+summary: Existing micro-frontend host component that loads remote script URLs, registers custom elements, and renders them in the workspace.
+
+### Displays
+- Dynamically inject module script tags for each validated bundle url
+- Mount custom elements (insights-cashflow-summary, insights-spend-forecast) with token attribute/property
+- Show per-widget loading shimmer until customElements.whenDefined(tagName) resolves
+
+### Errors
+- 500 | BUNDLE_FETCH_FAILED | err_component_load_failed | Remote web-component script failed to load or threw during registration
+
+## Node: err_menu_unauthorized
+type: error
+title: 401 Menu Session Expired
+summary: Prompts re-authentication when /menu returns 401 so navigation never renders stale entitlements.
+
+### Displays
+- Redirect to SSO login screen while preserving intended destination URL
+- Clear cached menu state in memory
+
+## Node: err_sso_denied
+type: error
+title: 403 Insights Access Denied
+summary: Blocks navigation to /bussinessInsights when user lacks Business Insights role entitlement.
+
+### Displays
+- Stay on current route and cancel pending navigation
+- Show inline modal explaining missing Business Insights entitlement and "Request Access" link
+
+## Node: err_sso_unavailable
+type: error
+title: 502 SSO Handoff Failed
+summary: Surfaces transient federation outage cleanly without stranding the user on an empty workspace route.
+
+### Displays
+- Abort transition to /bussinessInsights and reset menu item loading state
+- Display non-blocking alert banner with "Retry Business Insights" button
+
+## Node: err_component_load_failed
+type: error
+title: Remote Component Load Failed
+summary: Isolates a broken remote web-component bundle inside WebComponentHost so sibling widgets still render.
+
+### Displays
+- Render inline fallback card inside the failed widget slot only
+- Offer 1-click "Reload Widget" action that re-fetches the component bundle URL
+
+## Flows
+- navigation_menu_ui -> fetch_menu_api : Requests menu items on mount [happy]
+- fetch_menu_api -> navigation_menu_ui : 200 OK renders menu items [success]
+- navigation_menu_ui -> sso_out_api : Clicks Business Insights (SSO-out) [happy]
+- sso_out_api -> parse_web_components : 200 OK returns token & URLs [success]
+- parse_web_components -> business_insights_route : Navigates to /bussinessInsights [happy]
+- business_insights_route -> web_component_host : Passes token & component list [happy]
+- fetch_menu_api -> err_menu_unauthorized : 401 Session Expired [error]
+- sso_out_api -> err_sso_denied : 403 Entitlement Denied [error]
+- sso_out_api -> err_sso_unavailable : 502 Federation Timeout [error]
+- web_component_host -> err_component_load_failed : Script Bundle Error [error]
+`,
+  },
 ];
 
 export const AI_BLUEPRINT_PROMPT_TEMPLATE = `You are a Principal Banking Systems Architect. Based on the product discovery interview notes provided below, generate a structured Feature Architecture & Workflow Markdown specification (.md) so engineering teams and AI coding agents can visualize and build the feature accurately.

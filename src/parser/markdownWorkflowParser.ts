@@ -84,6 +84,8 @@ function parseBulletText(line: string): string | null {
   return match ? match[1].trim() : null;
 }
 
+function parseSnippetText(line: string): string | null {}
+
 function parseErrorLine(raw: string): NodeErrorCase {
   // Format 1: 422 | INSUFFICIENT_FUNDS | err_node_id | Description | Recovery
   if (raw.includes("|")) {
@@ -186,7 +188,8 @@ export function parseWorkflowMarkdown(markdown: string): ParsedWorkflow {
     | "parsing"
     | "displays"
     | "errors"
-    | "recovery";
+    | "recovery"
+    | "snippet";
 
   let sectionMode: SectionMode = "none";
   let subMode: SubSectionMode = "meta";
@@ -215,6 +218,9 @@ export function parseWorkflowMarkdown(markdown: string): ParsedWorkflow {
           .map((l) => l.trim())
           .filter(Boolean),
       );
+    } else if (subMode === "snippet") {
+      currentNode.snippet = content;
+      currentNode.snippetLanguage = codeFenceLang;
     }
     codeBuffer = [];
   };
@@ -375,6 +381,8 @@ export function parseWorkflowMarkdown(markdown: string): ParsedWorkflow {
         subMode = "errors";
       } else if (sub.includes("recover") || sub.includes("retry")) {
         subMode = "recovery";
+      } else if (sub.includes("snippet")) {
+        subMode = "snippet";
       } else {
         subMode = "meta";
       }

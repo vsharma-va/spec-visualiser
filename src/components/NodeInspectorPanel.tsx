@@ -1,16 +1,15 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect, useMemo } from "react";
+import { AlertTriangle, ArrowDown, Check, Copy, X } from "lucide-react";
+import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import {
-  AlertTriangle,
-  ArrowDown,
-  Check,
-  Copy,
-  X,
-} from 'lucide-react';
+  oneDark,
+  oneLight,
+} from "react-syntax-highlighter/dist/esm/styles/prism";
 import {
   ParsedWorkflow,
   WorkflowEdgeSpec,
   WorkflowNodeSpec,
-} from '../types/workflow';
+} from "../types/workflow";
 
 interface NodeInspectorPanelProps {
   workflow: ParsedWorkflow;
@@ -23,11 +22,22 @@ interface NodeInspectorPanelProps {
 function CopyCodeBlock({
   title,
   code,
+  codeLanguage,
 }: {
   title: string;
   code: string;
+  codeLanguage: string;
 }) {
   const [copied, setCopied] = useState(false);
+  const lines = code.split('\n');
+  const [theme, setTheme] = useState(
+    localStorage.getItem("ledgerflow_theme_v1"),
+  );
+  const isDark = useMemo(() => theme === "dark", [theme]);
+
+  useEffect(() => {
+    setTheme(localStorage.getItem("ledgerflow_theme_v1"));
+  }, []);
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(code);
@@ -59,20 +69,33 @@ function CopyCodeBlock({
           )}
         </button>
       </div>
-      <pre className="p-3.5 rounded-md bg-[#F6F7F5] dark:bg-[#111315] border border-[#D9DDD6] dark:border-[#2D323B] text-[#141917] dark:text-[#D6DCE5] font-mono text-[11px] leading-relaxed overflow-x-auto tabular-nums">
-        <code>{code}</code>
-      </pre>
+      <SyntaxHighlighter
+        language={codeLanguage}
+        style={isDark ? oneDark : oneLight}
+        showLineNumbers={true}
+        lineProps={lineNumber => {
+          console.log(lineNumber);
+          const currentLine = lines[lineNumber - 1];
+          if (currentLine.startsWith('+')) {
+            return { style: { 'background-color': 'green', opacity: '0.5' }}
+          } else if (currentLine.startsWith('-')) {
+            return { style: { 'background-color': 'red', opacity: '0.5' }}
+          }
+        }}
+      >
+        {code}
+      </SyntaxHighlighter>
     </div>
   );
 }
 
 const NODE_TYPE_LABELS: Record<string, string> = {
-  ui: 'Interface',
-  endpoint: 'API Endpoint',
-  parser: 'Parser',
-  service: 'Core Service',
-  display: 'Display State',
-  error: 'Error State',
+  ui: "Interface",
+  endpoint: "API Endpoint",
+  parser: "Parser",
+  service: "Core Service",
+  display: "Display State",
+  error: "Error State",
 };
 
 export function NodeInspectorPanel({
@@ -83,10 +106,10 @@ export function NodeInspectorPanel({
   onSelectEdge,
 }: NodeInspectorPanelProps) {
   const selectedNode: WorkflowNodeSpec | undefined = workflow.nodes.find(
-    (n) => n.id === selectedNodeId
+    (n) => n.id === selectedNodeId,
   );
   const selectedEdge: WorkflowEdgeSpec | undefined = workflow.edges.find(
-    (e) => e.id === selectedEdgeId
+    (e) => e.id === selectedEdgeId,
   );
 
   // Edge Inspector View
@@ -121,13 +144,13 @@ export function NodeInspectorPanel({
               Transition type
             </div>
             <div className="text-sm font-semibold text-[#141917] dark:text-[#EAECEF]">
-              {selectedEdge.kind === 'error'
-                ? 'Error / Failure Path'
-                : selectedEdge.kind === 'success'
-                  ? '2xx Success Response'
-                  : selectedEdge.kind === 'async'
-                    ? 'Async / Retry Path'
-                    : 'Primary Data Flow'}
+              {selectedEdge.kind === "error"
+                ? "Error / Failure Path"
+                : selectedEdge.kind === "success"
+                  ? "2xx Success Response"
+                  : selectedEdge.kind === "async"
+                    ? "Async / Retry Path"
+                    : "Primary Data Flow"}
             </div>
           </div>
 
@@ -144,7 +167,9 @@ export function NodeInspectorPanel({
                 }}
                 className="w-full text-left p-3 rounded-md border border-[#D9DDD6] dark:border-[#2D323B] hover:bg-[#F6F7F5] dark:hover:bg-[#21252B] transition-colors"
               >
-                <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0]">From</div>
+                <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0]">
+                  From
+                </div>
                 <div className="text-xs font-semibold text-[#141917] dark:text-[#EAECEF] mt-0.5">
                   {sourceNode.title}
                 </div>
@@ -162,7 +187,9 @@ export function NodeInspectorPanel({
                 }}
                 className="w-full text-left p-3 rounded-md border border-[#D9DDD6] dark:border-[#2D323B] hover:bg-[#F6F7F5] dark:hover:bg-[#21252B] transition-colors"
               >
-                <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0]">To</div>
+                <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0]">
+                  To
+                </div>
                 <div className="text-xs font-semibold text-[#141917] dark:text-[#EAECEF] mt-0.5">
                   {targetNode.title}
                 </div>
@@ -184,7 +211,8 @@ export function NodeInspectorPanel({
         <div className="px-5 py-4 border-b border-[#D9DDD6] dark:border-[#2D323B] flex items-start justify-between gap-3 bg-white dark:bg-[#181B1F] sticky top-0 z-10">
           <div className="min-w-0 space-y-1">
             <div className="text-xs font-medium text-[#5B645E] dark:text-[#8E96A0] tabular-nums">
-              {NODE_TYPE_LABELS[selectedNode.type] ?? selectedNode.type} at line {selectedNode.lineNumber}
+              {NODE_TYPE_LABELS[selectedNode.type] ?? selectedNode.type} at line{" "}
+              {selectedNode.lineNumber}
             </div>
             <h2 className="text-base font-semibold text-[#141917] dark:text-[#EAECEF] leading-snug">
               {selectedNode.title}
@@ -208,7 +236,10 @@ export function NodeInspectorPanel({
           )}
 
           {/* Endpoint / Trigger / Auth Details */}
-          {(selectedNode.endpoint || selectedNode.trigger || selectedNode.auth || selectedNode.filePath) && (
+          {(selectedNode.endpoint ||
+            selectedNode.trigger ||
+            selectedNode.auth ||
+            selectedNode.filePath) && (
             <div className="space-y-3 pt-4 border-t border-[#EDEFEA] dark:border-[#21252B]">
               {selectedNode.filePath && (
                 <div>
@@ -264,6 +295,7 @@ export function NodeInspectorPanel({
               <CopyCodeBlock
                 title="Request Payload"
                 code={selectedNode.payload}
+                codeLanguage={selectedNode.payloadLanguage}
               />
             </div>
           )}
@@ -274,6 +306,7 @@ export function NodeInspectorPanel({
               <CopyCodeBlock
                 title="Expected Response"
                 code={selectedNode.response}
+                codeLanguage={selectedNode.responseLanguage}
               />
             </div>
           )}
@@ -316,7 +349,9 @@ export function NodeInspectorPanel({
             <div className="pt-4 border-t border-[#EDEFEA] dark:border-[#21252B] space-y-2.5">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-[#C2272D] dark:text-[#F06469]">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                <span>Documented Error States ({selectedNode.errorCases.length})</span>
+                <span>
+                  Documented Error States ({selectedNode.errorCases.length})
+                </span>
               </div>
               <div className="divide-y divide-[#EDEFEA] dark:divide-[#21252B] border border-[#D9DDD6] dark:border-[#2D323B] rounded-md overflow-hidden">
                 {selectedNode.errorCases.map((err, idx) => (
@@ -344,6 +379,17 @@ export function NodeInspectorPanel({
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {/* Code Snippet if present */}
+          {selectedNode.snippet && (
+            <div className="pt-4 border-t border-[#EDEFEA] dark:border-[#21252B]">
+              <CopyCodeBlock
+                title="Code Snippet"
+                code={selectedNode.snippet}
+                codeLanguage={selectedNode.snippetLanguage}
+              />
             </div>
           )}
 
@@ -394,9 +440,9 @@ export function NodeInspectorPanel({
                       </span>
                       <span
                         className={`text-[11px] truncate ${
-                          edge.kind === 'error'
-                            ? 'text-[#C2272D] dark:text-[#F06469] font-medium'
-                            : 'text-[#5B645E] dark:text-[#8E96A0]'
+                          edge.kind === "error"
+                            ? "text-[#C2272D] dark:text-[#F06469] font-medium"
+                            : "text-[#5B645E] dark:text-[#8E96A0]"
                         }`}
                       >
                         {edge.label}
@@ -413,8 +459,12 @@ export function NodeInspectorPanel({
   }
 
   // Default Feature Architecture Overview (quiet, breathable hierarchy)
-  const endpointCount = workflow.nodes.filter((n) => n.type === 'endpoint').length;
-  const errorNodeCount = workflow.nodes.filter((n) => n.type === 'error').length;
+  const endpointCount = workflow.nodes.filter(
+    (n) => n.type === "endpoint",
+  ).length;
+  const errorNodeCount = workflow.nodes.filter(
+    (n) => n.type === "error",
+  ).length;
 
   return (
     <aside className="h-full flex flex-col bg-white dark:bg-[#181B1F] border-l border-[#D9DDD6] dark:border-[#2D323B] overflow-y-auto">
@@ -436,19 +486,25 @@ export function NodeInspectorPanel({
         {/* Clean unboxed summary figures */}
         <div className="grid grid-cols-3 gap-4 py-4 border-y border-[#EDEFEA] dark:border-[#21252B]">
           <div>
-            <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0]">Steps</div>
+            <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0]">
+              Steps
+            </div>
             <div className="text-lg font-semibold tabular-nums text-[#141917] dark:text-[#EAECEF] mt-0.5 font-display">
               {workflow.nodes.length}
             </div>
           </div>
           <div>
-            <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0]">Endpoints</div>
+            <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0]">
+              Endpoints
+            </div>
             <div className="text-lg font-semibold tabular-nums text-[#0F52BA] dark:text-[#5CA3FF] mt-0.5 font-display">
               {endpointCount}
             </div>
           </div>
           <div>
-            <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0]">Error paths</div>
+            <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0]">
+              Error paths
+            </div>
             <div className="text-lg font-semibold tabular-nums text-[#C2272D] dark:text-[#F06469] mt-0.5 font-display">
               {errorNodeCount}
             </div>
@@ -479,11 +535,11 @@ export function NodeInspectorPanel({
                 </span>
                 <span
                   className={`text-[11px] shrink-0 ${
-                    node.type === 'error'
-                      ? 'text-[#C2272D] dark:text-[#F06469] font-medium'
-                      : node.type === 'endpoint'
-                        ? 'text-[#0F52BA] dark:text-[#5CA3FF] font-medium'
-                        : 'text-[#5B645E] dark:text-[#8E96A0]'
+                    node.type === "error"
+                      ? "text-[#C2272D] dark:text-[#F06469] font-medium"
+                      : node.type === "endpoint"
+                        ? "text-[#0F52BA] dark:text-[#5CA3FF] font-medium"
+                        : "text-[#5B645E] dark:text-[#8E96A0]"
                   }`}
                 >
                   {NODE_TYPE_LABELS[node.type] ?? node.type}
