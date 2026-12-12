@@ -38,6 +38,7 @@ interface InnerCanvasProps {
   simScenarioName: string | null;
   simStepIndex: number;
   simStepTotal: number;
+  simStepLabel?: string | null;
   onSimPrev: () => void;
   onSimNext: () => void;
   onSimStop: () => void;
@@ -61,6 +62,7 @@ function InnerGraphCanvas({
   simScenarioName,
   simStepIndex,
   simStepTotal,
+  simStepLabel,
   onSimPrev,
   onSimNext,
   onSimStop,
@@ -275,13 +277,18 @@ function InnerGraphCanvas({
           {simScenarioName && (
             <Panel position="top-center" className="!mt-3">
               <div className="bg-white dark:bg-[#181B1F] border border-[#D9DDD6] dark:border-[#2D323B] rounded-md px-3.5 py-2 flex items-center gap-3 text-xs">
-                <div className="flex items-center gap-2.5">
-                  <span className="font-semibold text-[#141917] dark:text-[#EAECEF] whitespace-nowrap">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="font-semibold text-[#141917] dark:text-[#EAECEF] whitespace-nowrap truncate max-w-[260px]">
                     {simScenarioName}
                   </span>
                   <span className="font-mono tabular-nums text-[#5B645E] dark:text-[#8E96A0] whitespace-nowrap">
                     {simStepIndex + 1} / {simStepTotal}
                   </span>
+                  {simStepLabel && (
+                    <span className="text-[#5B645E] dark:text-[#8E96A0] truncate max-w-[180px] hidden sm:inline">
+                      {simStepLabel}
+                    </span>
+                  )}
                 </div>
                 <div className="h-4 w-px bg-[#D9DDD6] dark:bg-[#2D323B]" />
                 <div className="flex items-center gap-1">

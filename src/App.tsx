@@ -3,6 +3,8 @@ import {
   ArrowDownUp,
   ArrowLeftRight,
   Moon,
+  PanelLeftOpen,
+  PanelRightOpen,
   Play,
   RotateCcw,
   Sun,
@@ -24,6 +26,7 @@ type ThemeMode = "light" | "dark";
 interface SimulationPath {
   id: string;
   label: string;
+  kind: "flow" | "loop" | "error";
   nodeIds: string[];
   edgeIds: string[];
 }
@@ -31,103 +34,171 @@ interface SimulationPath {
 const STORAGE_KEY_MD = "ledgerflow_spec_markdown_v1";
 const STORAGE_KEY_FILENAME = "ledgerflow_spec_filename_v1";
 const STORAGE_KEY_THEME = "ledgerflow_theme_v1";
+const STORAGE_KEY_EDITOR_WIDTH = "ledgerflow_editor_width_v1";
+const STORAGE_KEY_INSPECTOR_WIDTH = "ledgerflow_inspector_width_v1";
+const STORAGE_KEY_EDITOR_OPEN = "ledgerflow_editor_open_v1";
+const STORAGE_KEY_INSPECTOR_OPEN = "ledgerflow_inspector_open_v1";
+
+const DEFAULT_EDITOR_WIDTH = 390;
+const DEFAULT_INSPECTOR_WIDTH = 350;
+const MIN_PANEL_WIDTH = 260;
+const MAX_EDITOR_WIDTH = 760;
+const MAX_INSPECTOR_WIDTH = 660;
+const MIN_CANVAS_WIDTH = 300;
 
 function computeSimulationPaths(workflow: ParsedWorkflow): SimulationPath[] {
-  const paths: SimulationPath[] = [];
-  if (workflow.nodes.length === 0) return paths;
+  if (workflow.nodes.length === 0) return [];
 
+  const nodeById = new Map(workflow.nodes.map((n) => [n.id, n]));
+  const outgoing = new Map<string, typeof workflow.edges>();
   const incomingCount = new Map<string, number>();
-  workflow.nodes.forEach((n) => incomingCount.set(n.id, 0));
-  workflow.edges.forEach((e) =>
-    incomingCount.set(e.target, (incomingCount.get(e.target) ?? 0) + 1),
-  );
 
+  for (const node of workflow.nodes) {
+    outgoing.set(node.id, []);
+    incomingCount.set(node.id, 0);
+  }
+  for (const edge of workflow.edges) {
+    outgoing.get(edge.source)?.push(edge);
+    incomingCount.set(edge.target, (incomingCount.get(edge.target) ?? 0) + 1);
+  }
+
+  // Prefer a zero-indegree node; if all nodes participate in cycles, prefer the first UI node.
   const rootNode =
     workflow.nodes.find((n) => (incomingCount.get(n.id) ?? 0) === 0) ??
+    workflow.nodes.find((n) => n.type === "ui") ??
     workflow.nodes[0];
 
-  // 1. Happy Path BFS/DFS along non-error edges
-  const happyNodeIds: string[] = [rootNode.id];
-  const happyEdgeIds: string[] = [];
-  const visitedHappy = new Set<string>([rootNode.id]);
+  const MAX_PATHS = 36;
+  const MAX_NODE_VISITS = 2;
 
-  let currentId = rootNode.id;
-  for (let i = 0; i < workflow.nodes.length; i++) {
-    const nextEdge = workflow.edges.find(
-      (e) =>
-        e.source === currentId &&
-        e.kind !== "error" &&
-        !visitedHappy.has(e.target),
-    );
-    if (!nextEdge) break;
-    happyEdgeIds.push(nextEdge.id);
-    happyNodeIds.push(nextEdge.target);
-    visitedHappy.add(nextEdge.target);
-    currentId = nextEdge.target;
-  }
+  const flowPaths: SimulationPath[] = [];
+  const loopPaths: SimulationPath[] = [];
+  const errorPaths: SimulationPath[] = [];
+  const seenSignatures = new Set<string>();
 
-  if (happyNodeIds.length > 1) {
-    paths.push({
-      id: "happy",
-      label: "Happy Path (End-to-End)",
-      nodeIds: happyNodeIds,
-      edgeIds: happyEdgeIds,
+  const registerPath = (
+    bucket: SimulationPath[],
+    kind: SimulationPath["kind"],
+    label: string,
+    nodeIds: string[],
+    edgeIds: string[],
+  ) => {
+    const signature = edgeIds.join(">");
+    if (edgeIds.length === 0 || seenSignatures.has(signature)) return;
+    if (
+      flowPaths.length + loopPaths.length + errorPaths.length >=
+      MAX_PATHS
+    ) {
+      return;
+    }
+    seenSignatures.add(signature);
+    bucket.push({
+      id: `${kind}_${bucket.length}_${signature.slice(0, 24)}`,
+      label,
+      kind,
+      nodeIds: [...nodeIds],
+      edgeIds: [...edgeIds],
     });
-  }
+  };
 
-  // 2. One path per error edge via shortest path from root
-  const errorEdges = workflow.edges.filter((e) => e.kind === "error");
-  for (const errEdge of errorEdges) {
-    // BFS from rootNode to errEdge.source
-    const parentEdge = new Map<string, { prev: string; edgeId: string }>();
-    const queue: string[] = [rootNode.id];
-    const seen = new Set<string>([rootNode.id]);
+  const titleOf = (id: string) => nodeById.get(id)?.title ?? id;
 
-    while (queue.length > 0) {
-      const curr = queue.shift()!;
-      if (curr === errEdge.source) break;
-      for (const edge of workflow.edges) {
-        if (
-          edge.source === curr &&
-          edge.kind !== "error" &&
-          !seen.has(edge.target)
-        ) {
-          seen.add(edge.target);
-          parentEdge.set(edge.target, { prev: curr, edgeId: edge.id });
-          queue.push(edge.target);
+  // Edge-based DFS allowing each directed edge once and up to MAX_NODE_VISITS per node
+  // so cycles (e.g. menu -> /menu -> menu -> next step) are fully traversable without infinite loops.
+  const dfs = (
+    currId: string,
+    nodeSeq: string[],
+    edgeSeq: string[],
+    usedEdges: Set<string>,
+    nodeVisits: Map<string, number>,
+    hasLoop: boolean,
+  ) => {
+    if (flowPaths.length + loopPaths.length + errorPaths.length >= MAX_PATHS) {
+      return;
+    }
+
+    const edgesFromCurr = outgoing.get(currId) ?? [];
+    const errorEdges = edgesFromCurr.filter(
+      (e) => e.kind === "error" && !usedEdges.has(e.id),
+    );
+    const nextNonErrorEdges = edgesFromCurr.filter(
+      (e) =>
+        e.kind !== "error" &&
+        !usedEdges.has(e.id) &&
+        (nodeVisits.get(e.target) ?? 0) < MAX_NODE_VISITS,
+    );
+
+    // Record every reachable error branch from the current path
+    for (const errEdge of errorEdges) {
+      const targetTitle = titleOf(errEdge.target);
+      const viaLabel = hasLoop ? " (via loop)" : "";
+      registerPath(
+        errorPaths,
+        "error",
+        `Error: ${targetTitle}${viaLabel}`,
+        [...nodeSeq, errEdge.target],
+        [...edgeSeq, errEdge.id],
+      );
+    }
+
+    // If no further non-error edge can be followed, record the complete flow
+    if (nextNonErrorEdges.length === 0) {
+      if (edgeSeq.length > 0) {
+        const endTitle = titleOf(currId);
+        const startTitle = titleOf(rootNode.id);
+        const label = hasLoop
+          ? `Flow: ${startTitle} → ${endTitle} (with loop)`
+          : `Flow: ${startTitle} → ${endTitle}`;
+        registerPath(flowPaths, "flow", label, nodeSeq, edgeSeq);
+      }
+      return;
+    }
+
+    for (const edge of nextNonErrorEdges) {
+      const targetVisits = nodeVisits.get(edge.target) ?? 0;
+      const closesCycle = targetVisits >= 1;
+
+      const nextNodes = [...nodeSeq, edge.target];
+      const nextEdges = [...edgeSeq, edge.id];
+
+      // Also expose the standalone closed loop so developers can step just the cycle
+      if (closesCycle) {
+        const loopStartIdx = nodeSeq.indexOf(edge.target);
+        if (loopStartIdx !== -1) {
+          const cycleNodes = nextNodes.slice(loopStartIdx);
+          const cycleEdges = nextEdges.slice(loopStartIdx);
+          const loopLabel = `Loop: ${cycleNodes.map(titleOf).join(" → ")}`;
+          registerPath(loopPaths, "loop", loopLabel, cycleNodes, cycleEdges);
         }
       }
+
+      usedEdges.add(edge.id);
+      nodeVisits.set(edge.target, targetVisits + 1);
+      dfs(
+        edge.target,
+        nextNodes,
+        nextEdges,
+        usedEdges,
+        nodeVisits,
+        hasLoop || closesCycle,
+      );
+      nodeVisits.set(edge.target, targetVisits);
+      usedEdges.delete(edge.id);
     }
+  };
 
-    const nodeSeq: string[] = [];
-    const edgeSeq: string[] = [];
-    let cursor = errEdge.source;
-    const backtrackSafety = new Set<string>();
-    while (
-      cursor !== rootNode.id &&
-      parentEdge.has(cursor) &&
-      !backtrackSafety.has(cursor)
-    ) {
-      backtrackSafety.add(cursor);
-      const step = parentEdge.get(cursor)!;
-      nodeSeq.unshift(cursor);
-      edgeSeq.unshift(step.edgeId);
-      cursor = step.prev;
-    }
-    nodeSeq.unshift(rootNode.id);
-    edgeSeq.push(errEdge.id);
-    nodeSeq.push(errEdge.target);
+  dfs(
+    rootNode.id,
+    [rootNode.id],
+    [],
+    new Set<string>(),
+    new Map<string, number>([[rootNode.id, 1]]),
+    false,
+  );
 
-    const targetNode = workflow.nodes.find((n) => n.id === errEdge.target);
-    paths.push({
-      id: `err_${errEdge.id}`,
-      label: `Error: ${targetNode?.title ?? errEdge.label}`,
-      nodeIds: nodeSeq,
-      edgeIds: edgeSeq,
-    });
-  }
-
-  return paths;
+  // Order: longest loop-inclusive flows first, then direct flows, then standalone loops, then errors
+  flowPaths.sort((a, b) => b.nodeIds.length - a.nodeIds.length);
+  return [...flowPaths, ...loopPaths, ...errorPaths];
 }
 
 export default function App() {
@@ -165,13 +236,37 @@ export default function App() {
 
   const isDark = theme === "dark";
 
+  // Resizable & closable side panels
+  const mainRef = useRef<HTMLElement>(null);
+  const [editorOpen, setEditorOpen] = useState<boolean>(() => {
+    return localStorage.getItem(STORAGE_KEY_EDITOR_OPEN) !== "false";
+  });
+  const [inspectorOpen, setInspectorOpen] = useState<boolean>(() => {
+    return localStorage.getItem(STORAGE_KEY_INSPECTOR_OPEN) !== "false";
+  });
+  const [editorWidth, setEditorWidth] = useState<number>(() => {
+    const parsed = Number(localStorage.getItem(STORAGE_KEY_EDITOR_WIDTH));
+    return Number.isFinite(parsed) && parsed >= MIN_PANEL_WIDTH
+      ? Math.min(parsed, MAX_EDITOR_WIDTH)
+      : DEFAULT_EDITOR_WIDTH;
+  });
+  const [inspectorWidth, setInspectorWidth] = useState<number>(() => {
+    const parsed = Number(localStorage.getItem(STORAGE_KEY_INSPECTOR_WIDTH));
+    return Number.isFinite(parsed) && parsed >= MIN_PANEL_WIDTH
+      ? Math.min(parsed, MAX_INSPECTOR_WIDTH)
+      : DEFAULT_INSPECTOR_WIDTH;
+  });
+  const [draggingPane, setDraggingPane] = useState<
+    "editor" | "inspector" | null
+  >(null);
+
   // Simulation state
   const [activeSimPath, setActiveSimPath] = useState<SimulationPath | null>(
     null,
   );
   const [simStepIndex, setSimStepIndex] = useState(0);
 
-  // Persist edits & theme to localStorage
+  // Persist edits, theme, and panel layout to localStorage
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY_MD, markdown);
     localStorage.setItem(STORAGE_KEY_FILENAME, fileName);
@@ -182,9 +277,80 @@ export default function App() {
     localStorage.setItem(STORAGE_KEY_THEME, theme);
   }, [isDark, theme]);
 
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY_EDITOR_OPEN, String(editorOpen));
+    localStorage.setItem(STORAGE_KEY_INSPECTOR_OPEN, String(inspectorOpen));
+    localStorage.setItem(STORAGE_KEY_EDITOR_WIDTH, String(editorWidth));
+    localStorage.setItem(STORAGE_KEY_INSPECTOR_WIDTH, String(inspectorWidth));
+  }, [editorOpen, inspectorOpen, editorWidth, inspectorWidth]);
+
+  // Handle pointer dragging for resizable split panes
+  useEffect(() => {
+    if (!draggingPane) return;
+
+    const prevCursor = document.body.style.cursor;
+    const prevSelect = document.body.style.userSelect;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const container = mainRef.current;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+
+      if (draggingPane === "editor") {
+        const reservedRight = inspectorOpen ? inspectorWidth : 0;
+        const maxAllowed = Math.min(
+          MAX_EDITOR_WIDTH,
+          rect.width - reservedRight - MIN_CANVAS_WIDTH,
+        );
+        const next = Math.max(
+          MIN_PANEL_WIDTH,
+          Math.min(e.clientX - rect.left, Math.max(MIN_PANEL_WIDTH, maxAllowed)),
+        );
+        setEditorWidth(Math.round(next));
+      } else {
+        const reservedLeft =
+          workspaceMode !== "graph" && editorOpen ? editorWidth : 0;
+        const maxAllowed = Math.min(
+          MAX_INSPECTOR_WIDTH,
+          rect.width - reservedLeft - MIN_CANVAS_WIDTH,
+        );
+        const next = Math.max(
+          MIN_PANEL_WIDTH,
+          Math.min(
+            rect.right - e.clientX,
+            Math.max(MIN_PANEL_WIDTH, maxAllowed),
+          ),
+        );
+        setInspectorWidth(Math.round(next));
+      }
+    };
+
+    const handlePointerUp = () => {
+      setDraggingPane(null);
+    };
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerUp);
+    return () => {
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevSelect;
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+    };
+  }, [draggingPane, editorOpen, inspectorOpen, editorWidth, inspectorWidth, workspaceMode]);
+
   const workflow = useMemo(() => parseWorkflowMarkdown(markdown), [markdown]);
   const effectiveDirection: LayoutDirection =
     directionOverride ?? workflow.metadata.direction;
+
+  const simActiveStepLabel = useMemo(() => {
+    if (!activeSimPath) return null;
+    const nodeId = activeSimPath.nodeIds[simStepIndex];
+    if (!nodeId) return null;
+    return workflow.nodes.find((n) => n.id === nodeId)?.title ?? nodeId;
+  }, [activeSimPath, simStepIndex, workflow.nodes]);
 
   const simulationPaths = useMemo(
     () => computeSimulationPaths(workflow),
@@ -541,7 +707,7 @@ export default function App() {
                     handleStartSimulation(e.target.value);
                   }
                 }}
-                className="h-8 text-xs font-medium text-[#141917] dark:text-[#EAECEF] bg-white dark:bg-[#181B1F] border border-[#D9DDD6] dark:border-[#2D323B] rounded-md px-2.5 focus:outline-none focus:ring-2 focus:ring-[#0F52BA]/25 dark:focus:ring-[#5CA3FF]/30 max-w-[190px] truncate"
+                className="h-8 text-xs font-medium text-[#141917] dark:text-[#EAECEF] bg-white dark:bg-[#181B1F] border border-[#D9DDD6] dark:border-[#2D323B] rounded-md px-2.5 focus:outline-none focus:ring-2 focus:ring-[#0F52BA]/25 dark:focus:ring-[#5CA3FF]/30 max-w-[230px] truncate"
               >
                 <option value="">Walkthrough…</option>
                 {simulationPaths.map((p) => (
@@ -556,28 +722,100 @@ export default function App() {
       </div>
 
       {/* Main Split / Focused Workbench Viewport */}
-      <main className="flex-1 min-h-0 flex overflow-hidden">
-        {/* Left: Markdown Editor */}
-        {workspaceMode !== "graph" && (
-          <div
-            className={
-              workspaceMode === "editor"
-                ? "flex-1 min-w-0 h-full"
-                : "w-[360px] xl:w-[410px] shrink-0 h-full hidden lg:block"
-            }
+      <main ref={mainRef} className="relative flex-1 min-h-0 flex overflow-hidden">
+        {/* Floating reopen button for closed Markdown viewer */}
+        {workspaceMode === "split" && !editorOpen && (
+          <button
+            type="button"
+            onClick={() => setEditorOpen(true)}
+            aria-label="Open markdown panel"
+            title="Open markdown panel"
+            className="hidden lg:inline-flex absolute top-3 left-3 z-20 items-center gap-1.5 h-8 px-2.5 text-xs font-medium text-[#141917] dark:text-[#EAECEF] bg-white/95 dark:bg-[#181B1F]/95 backdrop-blur-sm border border-[#D9DDD6] dark:border-[#2D323B] rounded-md shadow-sm hover:bg-[#EDEFEA] dark:hover:bg-[#21252B] transition-colors whitespace-nowrap"
           >
-            <MarkdownSpecEditor
-              fileName={fileName}
-              value={markdown}
-              onChange={(next) => {
-                setMarkdown(next);
-              }}
-              diagnostics={workflow.diagnostics}
-              nodeCount={workflow.nodes.length}
-              edgeCount={workflow.edges.length}
-              onExportJson={handleExportJson}
-            />
-          </div>
+            <PanelLeftOpen className="w-3.5 h-3.5 text-[#5B645E] dark:text-[#8E96A0]" />
+            Spec
+          </button>
+        )}
+
+        {/* Floating reopen button for closed Node Inspector panel */}
+        {!inspectorOpen && (
+          <button
+            type="button"
+            onClick={() => setInspectorOpen(true)}
+            aria-label="Open node inspector panel"
+            title="Open node inspector panel"
+            className={`hidden md:inline-flex absolute z-20 items-center gap-1.5 h-8 px-2.5 text-xs font-medium text-[#141917] dark:text-[#EAECEF] bg-white/95 dark:bg-[#181B1F]/95 backdrop-blur-sm border border-[#D9DDD6] dark:border-[#2D323B] rounded-md shadow-sm hover:bg-[#EDEFEA] dark:hover:bg-[#21252B] transition-colors whitespace-nowrap ${
+              workspaceMode === "editor" ? "top-16 right-4" : "top-3 right-3"
+            }`}
+          >
+            <PanelRightOpen className="w-3.5 h-3.5 text-[#5B645E] dark:text-[#8E96A0]" />
+            Inspector
+          </button>
+        )}
+
+        {/* Left: Markdown Editor */}
+        {workspaceMode !== "graph" &&
+          (workspaceMode === "editor" || editorOpen) && (
+            <div
+              className={
+                workspaceMode === "editor"
+                  ? "flex-1 min-w-0 h-full"
+                  : "shrink-0 h-full hidden lg:block"
+              }
+              style={
+                workspaceMode === "split"
+                  ? { width: `${editorWidth}px` }
+                  : undefined
+              }
+            >
+              <MarkdownSpecEditor
+                fileName={fileName}
+                value={markdown}
+                onChange={(next) => {
+                  setMarkdown(next);
+                }}
+                diagnostics={workflow.diagnostics}
+                nodeCount={workflow.nodes.length}
+                edgeCount={workflow.edges.length}
+                onExportJson={handleExportJson}
+                onClose={
+                  workspaceMode === "split"
+                    ? () => setEditorOpen(false)
+                    : undefined
+                }
+              />
+            </div>
+          )}
+
+        {/* Left Resize Handle */}
+        {workspaceMode === "split" && editorOpen && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize markdown panel"
+            aria-valuenow={editorWidth}
+            aria-valuemin={MIN_PANEL_WIDTH}
+            aria-valuemax={MAX_EDITOR_WIDTH}
+            tabIndex={0}
+            title="Drag to resize · Double-click to reset"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              setDraggingPane("editor");
+            }}
+            onDoubleClick={() => setEditorWidth(DEFAULT_EDITOR_WIDTH)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft") {
+                setEditorWidth((w) => Math.max(MIN_PANEL_WIDTH, w - 24));
+              } else if (e.key === "ArrowRight") {
+                setEditorWidth((w) => Math.min(MAX_EDITOR_WIDTH, w + 24));
+              }
+            }}
+            className={`hidden lg:flex w-1.5 shrink-0 cursor-col-resize items-center justify-center border-r border-[#D9DDD6] dark:border-[#2D323B] transition-colors focus-visible:outline-none focus-visible:bg-[#0F52BA]/40 ${
+              draggingPane === "editor"
+                ? "bg-[#0F52BA]/25 dark:bg-[#5CA3FF]/25 border-r-[#0F52BA] dark:border-r-[#5CA3FF]"
+                : "bg-transparent hover:bg-[#0F52BA]/15 dark:hover:bg-[#5CA3FF]/15"
+            }`}
+          />
         )}
 
         {/* Center: React Flow Node Graph */}
@@ -591,16 +829,19 @@ export default function App() {
               onSelectNode={(id) => {
                 setSelectedEdgeId(null);
                 setSelectedNodeId(id);
+                if (id && !inspectorOpen) setInspectorOpen(true);
               }}
               onSelectEdge={(id) => {
                 setSelectedNodeId(null);
                 setSelectedEdgeId(id);
+                if (id && !inspectorOpen) setInspectorOpen(true);
               }}
               layoutVersion={layoutVersion}
               direction={effectiveDirection}
               simScenarioName={activeSimPath?.label ?? null}
               simStepIndex={simStepIndex}
               simStepTotal={activeSimPath?.nodeIds.length ?? 0}
+              simStepLabel={simActiveStepLabel}
               onSimPrev={() => handleSimStepChange(simStepIndex - 1)}
               onSimNext={() => handleSimStepChange(simStepIndex + 1)}
               onSimStop={() => {
@@ -613,26 +854,43 @@ export default function App() {
           </div>
         )}
 
-        {/* Right: Node & Contract Inspector (Desktop) */}
-        <div className="w-[320px] xl:w-[360px] shrink-0 h-full hidden md:block">
-          <NodeInspectorPanel
-            workflow={workflow}
-            selectedNodeId={selectedNodeId}
-            selectedEdgeId={selectedEdgeId}
-            onSelectNode={(id) => {
-              setSelectedEdgeId(null);
-              setSelectedNodeId(id);
+        {/* Right Resize Handle */}
+        {inspectorOpen && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize node inspector panel"
+            aria-valuenow={inspectorWidth}
+            aria-valuemin={MIN_PANEL_WIDTH}
+            aria-valuemax={MAX_INSPECTOR_WIDTH}
+            tabIndex={0}
+            title="Drag to resize · Double-click to reset"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              setDraggingPane("inspector");
             }}
-            onSelectEdge={(id) => {
-              setSelectedNodeId(null);
-              setSelectedEdgeId(id);
+            onDoubleClick={() => setInspectorWidth(DEFAULT_INSPECTOR_WIDTH)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft") {
+                setInspectorWidth((w) => Math.min(MAX_INSPECTOR_WIDTH, w + 24));
+              } else if (e.key === "ArrowRight") {
+                setInspectorWidth((w) => Math.max(MIN_PANEL_WIDTH, w - 24));
+              }
             }}
+            className={`hidden md:flex w-1.5 shrink-0 cursor-col-resize items-center justify-center border-l border-[#D9DDD6] dark:border-[#2D323B] transition-colors focus-visible:outline-none focus-visible:bg-[#0F52BA]/40 ${
+              draggingPane === "inspector"
+                ? "bg-[#0F52BA]/25 dark:bg-[#5CA3FF]/25 border-l-[#0F52BA] dark:border-l-[#5CA3FF]"
+                : "bg-transparent hover:bg-[#0F52BA]/15 dark:hover:bg-[#5CA3FF]/15"
+            }`}
           />
-        </div>
+        )}
 
-        {/* Mobile / Small Screen Inspector Drawer */}
-        {(selectedNodeId || selectedEdgeId) && (
-          <div className="fixed inset-y-0 right-0 z-40 w-full max-w-sm bg-white dark:bg-[#181B1F] shadow-xl md:hidden">
+        {/* Right: Node & Contract Inspector (Desktop) */}
+        {inspectorOpen && (
+          <div
+            className="shrink-0 h-full hidden md:block"
+            style={{ width: `${inspectorWidth}px` }}
+          >
             <NodeInspectorPanel
               workflow={workflow}
               selectedNodeId={selectedNodeId}
@@ -644,6 +902,30 @@ export default function App() {
               onSelectEdge={(id) => {
                 setSelectedNodeId(null);
                 setSelectedEdgeId(id);
+              }}
+              onClose={() => setInspectorOpen(false)}
+            />
+          </div>
+        )}
+
+        {/* Mobile / Small Screen Inspector Drawer */}
+        {(selectedNodeId || selectedEdgeId) && (
+          <div className="fixed inset-y-0 right-0 z-40 w-full max-w-sm bg-white dark:bg-[#181B1F] border-l border-[#D9DDD6] dark:border-[#2D323B] shadow-xl md:hidden">
+            <NodeInspectorPanel
+              workflow={workflow}
+              selectedNodeId={selectedNodeId}
+              selectedEdgeId={selectedEdgeId}
+              onSelectNode={(id) => {
+                setSelectedEdgeId(null);
+                setSelectedNodeId(id);
+              }}
+              onSelectEdge={(id) => {
+                setSelectedNodeId(null);
+                setSelectedEdgeId(id);
+              }}
+              onClose={() => {
+                setSelectedNodeId(null);
+                setSelectedEdgeId(null);
               }}
             />
           </div>

@@ -84,8 +84,6 @@ function parseBulletText(line: string): string | null {
   return match ? match[1].trim() : null;
 }
 
-function parseSnippetText(line: string): string | null {}
-
 function parseErrorLine(raw: string): NodeErrorCase {
   // Format 1: 422 | INSUFFICIENT_FUNDS | err_node_id | Description | Recovery
   if (raw.includes("|")) {
@@ -220,7 +218,7 @@ export function parseWorkflowMarkdown(markdown: string): ParsedWorkflow {
       );
     } else if (subMode === "snippet") {
       currentNode.snippet = content;
-      currentNode.snippetLanguage = codeFenceLang;
+      currentNode.snippetLanguage = codeFenceLang || "typescript";
     }
     codeBuffer = [];
   };

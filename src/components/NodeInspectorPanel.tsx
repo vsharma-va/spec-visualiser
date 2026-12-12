@@ -1,15 +1,23 @@
-import { useState, useRef, useEffect, useMemo } from "react";
-import { AlertTriangle, ArrowDown, Check, Copy, X } from "lucide-react";
-import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
+import { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowLeft,
+  Check,
+  Copy,
+  PanelRightClose,
+  X,
+} from 'lucide-react';
+import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import {
   oneDark,
   oneLight,
-} from "react-syntax-highlighter/dist/esm/styles/prism";
+} from 'react-syntax-highlighter/dist/esm/styles/prism';
 import {
   ParsedWorkflow,
   WorkflowEdgeSpec,
   WorkflowNodeSpec,
-} from "../types/workflow";
+} from '../types/workflow';
 
 interface NodeInspectorPanelProps {
   workflow: ParsedWorkflow;
@@ -17,6 +25,7 @@ interface NodeInspectorPanelProps {
   selectedEdgeId: string | null;
   onSelectNode: (nodeId: string | null) => void;
   onSelectEdge: (edgeId: string | null) => void;
+  onClose?: () => void;
 }
 
 function CopyCodeBlock({
@@ -26,18 +35,27 @@ function CopyCodeBlock({
 }: {
   title: string;
   code: string;
-  codeLanguage: string;
+  codeLanguage?: string;
 }) {
   const [copied, setCopied] = useState(false);
-  const lines = code.split('\n');
-  const [theme, setTheme] = useState(
-    localStorage.getItem("ledgerflow_theme_v1"),
+  const [isDark, setIsDark] = useState(() =>
+    document.documentElement.classList.contains('dark')
   );
-  const isDark = useMemo(() => theme === "dark", [theme]);
 
   useEffect(() => {
-    setTheme(localStorage.getItem("ledgerflow_theme_v1"));
+    const syncTheme = () => {
+      setIsDark(document.documentElement.classList.contains('dark'));
+    };
+    syncTheme();
+    const observer = new MutationObserver(syncTheme);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+    return () => observer.disconnect();
   }, []);
+
+  const lines = code.split('\n');
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(code);
@@ -69,33 +87,59 @@ function CopyCodeBlock({
           )}
         </button>
       </div>
-      <SyntaxHighlighter
-        language={codeLanguage}
-        style={isDark ? oneDark : oneLight}
-        showLineNumbers={true}
-        lineProps={lineNumber => {
-          console.log(lineNumber);
-          const currentLine = lines[lineNumber - 1];
-          if (currentLine.startsWith('+')) {
-            return { style: { 'background-color': 'green', opacity: '0.5' }}
-          } else if (currentLine.startsWith('-')) {
-            return { style: { 'background-color': 'red', opacity: '0.5' }}
-          }
-        }}
-      >
-        {code}
-      </SyntaxHighlighter>
+      <div className="rounded-md border border-[#D9DDD6] dark:border-[#2D323B] overflow-hidden">
+        <SyntaxHighlighter
+          language={codeLanguage || 'text'}
+          style={isDark ? oneDark : oneLight}
+          showLineNumbers={true}
+          wrapLines={true}
+          customStyle={{
+            margin: 0,
+            padding: '0.75rem',
+            fontSize: '11px',
+            lineHeight: '1.6',
+            fontFamily: 'JetBrains Mono, monospace',
+            background: isDark ? '#111315' : '#F6F7F5',
+          }}
+          lineProps={(lineNumber) => {
+            const currentLine = lines[lineNumber - 1] ?? '';
+            if (currentLine.startsWith('+')) {
+              return {
+                style: {
+                  display: 'block',
+                  backgroundColor: isDark
+                    ? 'rgba(72, 184, 132, 0.18)'
+                    : 'rgba(21, 115, 71, 0.12)',
+                },
+              };
+            }
+            if (currentLine.startsWith('-')) {
+              return {
+                style: {
+                  display: 'block',
+                  backgroundColor: isDark
+                    ? 'rgba(240, 100, 105, 0.18)'
+                    : 'rgba(194, 39, 45, 0.12)',
+                },
+              };
+            }
+            return { style: { display: 'block' } };
+          }}
+        >
+          {code}
+        </SyntaxHighlighter>
+      </div>
     </div>
   );
 }
 
 const NODE_TYPE_LABELS: Record<string, string> = {
-  ui: "Interface",
-  endpoint: "API Endpoint",
-  parser: "Parser",
-  service: "Core Service",
-  display: "Display State",
-  error: "Error State",
+  ui: 'Interface',
+  endpoint: 'API Endpoint',
+  parser: 'Parser',
+  service: 'Core Service',
+  display: 'Display State',
+  error: 'Error State',
 };
 
 export function NodeInspectorPanel({
@@ -104,12 +148,13 @@ export function NodeInspectorPanel({
   selectedEdgeId,
   onSelectNode,
   onSelectEdge,
+  onClose,
 }: NodeInspectorPanelProps) {
   const selectedNode: WorkflowNodeSpec | undefined = workflow.nodes.find(
-    (n) => n.id === selectedNodeId,
+    (n) => n.id === selectedNodeId
   );
   const selectedEdge: WorkflowEdgeSpec | undefined = workflow.edges.find(
-    (e) => e.id === selectedEdgeId,
+    (e) => e.id === selectedEdgeId
   );
 
   // Edge Inspector View
@@ -118,7 +163,7 @@ export function NodeInspectorPanel({
     const targetNode = workflow.nodes.find((n) => n.id === selectedEdge.target);
 
     return (
-      <aside className="h-full flex flex-col bg-white dark:bg-[#181B1F] border-l border-[#D9DDD6] dark:border-[#2D323B] overflow-y-auto">
+      <aside className="h-full flex flex-col bg-white dark:bg-[#181B1F] overflow-y-auto">
         <div className="px-5 py-4 border-b border-[#D9DDD6] dark:border-[#2D323B] flex items-start justify-between gap-3">
           <div>
             <div className="text-xs text-[#5B645E] dark:text-[#8E96A0] tabular-nums">
@@ -128,14 +173,28 @@ export function NodeInspectorPanel({
               {selectedEdge.label}
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={() => onSelectEdge(null)}
-            className="p-1.5 rounded-md text-[#5B645E] dark:text-[#8E96A0] hover:bg-[#EDEFEA] dark:hover:bg-[#21252B] hover:text-[#141917] dark:hover:text-[#EAECEF] transition-colors"
-            aria-label="Close edge inspector"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => onSelectEdge(null)}
+              className="p-1.5 rounded-md text-[#5B645E] dark:text-[#8E96A0] hover:bg-[#EDEFEA] dark:hover:bg-[#21252B] hover:text-[#141917] dark:hover:text-[#EAECEF] transition-colors"
+              aria-label="Back to overview"
+              title="Back to overview"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 rounded-md text-[#5B645E] dark:text-[#8E96A0] hover:bg-[#EDEFEA] dark:hover:bg-[#21252B] hover:text-[#141917] dark:hover:text-[#EAECEF] transition-colors"
+                aria-label="Close inspector panel"
+                title="Close inspector panel"
+              >
+                <PanelRightClose className="w-4 h-4" />
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="p-5 space-y-6">
@@ -144,13 +203,13 @@ export function NodeInspectorPanel({
               Transition type
             </div>
             <div className="text-sm font-semibold text-[#141917] dark:text-[#EAECEF]">
-              {selectedEdge.kind === "error"
-                ? "Error / Failure Path"
-                : selectedEdge.kind === "success"
-                  ? "2xx Success Response"
-                  : selectedEdge.kind === "async"
-                    ? "Async / Retry Path"
-                    : "Primary Data Flow"}
+              {selectedEdge.kind === 'error'
+                ? 'Error / Failure Path'
+                : selectedEdge.kind === 'success'
+                  ? '2xx Success Response'
+                  : selectedEdge.kind === 'async'
+                    ? 'Async / Retry Path'
+                    : 'Primary Data Flow'}
             </div>
           </div>
 
@@ -167,9 +226,7 @@ export function NodeInspectorPanel({
                 }}
                 className="w-full text-left p-3 rounded-md border border-[#D9DDD6] dark:border-[#2D323B] hover:bg-[#F6F7F5] dark:hover:bg-[#21252B] transition-colors"
               >
-                <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0]">
-                  From
-                </div>
+                <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0]">From</div>
                 <div className="text-xs font-semibold text-[#141917] dark:text-[#EAECEF] mt-0.5">
                   {sourceNode.title}
                 </div>
@@ -187,9 +244,7 @@ export function NodeInspectorPanel({
                 }}
                 className="w-full text-left p-3 rounded-md border border-[#D9DDD6] dark:border-[#2D323B] hover:bg-[#F6F7F5] dark:hover:bg-[#21252B] transition-colors"
               >
-                <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0]">
-                  To
-                </div>
+                <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0]">To</div>
                 <div className="text-xs font-semibold text-[#141917] dark:text-[#EAECEF] mt-0.5">
                   {targetNode.title}
                 </div>
@@ -207,25 +262,38 @@ export function NodeInspectorPanel({
     const outgoing = workflow.edges.filter((e) => e.source === selectedNode.id);
 
     return (
-      <aside className="h-full flex flex-col bg-white dark:bg-[#181B1F] border-l border-[#D9DDD6] dark:border-[#2D323B] overflow-y-auto">
+      <aside className="h-full flex flex-col bg-white dark:bg-[#181B1F] overflow-y-auto">
         <div className="px-5 py-4 border-b border-[#D9DDD6] dark:border-[#2D323B] flex items-start justify-between gap-3 bg-white dark:bg-[#181B1F] sticky top-0 z-10">
           <div className="min-w-0 space-y-1">
             <div className="text-xs font-medium text-[#5B645E] dark:text-[#8E96A0] tabular-nums">
-              {NODE_TYPE_LABELS[selectedNode.type] ?? selectedNode.type} at line{" "}
-              {selectedNode.lineNumber}
+              {NODE_TYPE_LABELS[selectedNode.type] ?? selectedNode.type} at line {selectedNode.lineNumber}
             </div>
             <h2 className="text-base font-semibold text-[#141917] dark:text-[#EAECEF] leading-snug">
               {selectedNode.title}
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={() => onSelectNode(null)}
-            className="p-1.5 rounded-md text-[#5B645E] dark:text-[#8E96A0] hover:bg-[#EDEFEA] dark:hover:bg-[#21252B] hover:text-[#141917] dark:hover:text-[#EAECEF] transition-colors shrink-0"
-            aria-label="Close node inspector"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => onSelectNode(null)}
+              className="p-1.5 rounded-md text-[#5B645E] dark:text-[#8E96A0] hover:bg-[#EDEFEA] dark:hover:bg-[#21252B] hover:text-[#141917] dark:hover:text-[#EAECEF] transition-colors"
+              aria-label="Back to overview"
+              title="Back to overview"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 rounded-md text-[#5B645E] dark:text-[#8E96A0] hover:bg-[#EDEFEA] dark:hover:bg-[#21252B] hover:text-[#141917] dark:hover:text-[#EAECEF] transition-colors"
+                aria-label="Close inspector panel"
+                title="Close inspector panel"
+              >
+                <PanelRightClose className="w-4 h-4" />
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="p-5 space-y-6">
@@ -236,10 +304,7 @@ export function NodeInspectorPanel({
           )}
 
           {/* Endpoint / Trigger / Auth Details */}
-          {(selectedNode.endpoint ||
-            selectedNode.trigger ||
-            selectedNode.auth ||
-            selectedNode.filePath) && (
+          {(selectedNode.endpoint || selectedNode.trigger || selectedNode.auth || selectedNode.filePath) && (
             <div className="space-y-3 pt-4 border-t border-[#EDEFEA] dark:border-[#21252B]">
               {selectedNode.filePath && (
                 <div>
@@ -349,9 +414,7 @@ export function NodeInspectorPanel({
             <div className="pt-4 border-t border-[#EDEFEA] dark:border-[#21252B] space-y-2.5">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-[#C2272D] dark:text-[#F06469]">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  Documented Error States ({selectedNode.errorCases.length})
-                </span>
+                <span>Documented Error States ({selectedNode.errorCases.length})</span>
               </div>
               <div className="divide-y divide-[#EDEFEA] dark:divide-[#21252B] border border-[#D9DDD6] dark:border-[#2D323B] rounded-md overflow-hidden">
                 {selectedNode.errorCases.map((err, idx) => (
@@ -440,9 +503,9 @@ export function NodeInspectorPanel({
                       </span>
                       <span
                         className={`text-[11px] truncate ${
-                          edge.kind === "error"
-                            ? "text-[#C2272D] dark:text-[#F06469] font-medium"
-                            : "text-[#5B645E] dark:text-[#8E96A0]"
+                          edge.kind === 'error'
+                            ? 'text-[#C2272D] dark:text-[#F06469] font-medium'
+                            : 'text-[#5B645E] dark:text-[#8E96A0]'
                         }`}
                       >
                         {edge.label}
@@ -459,19 +522,28 @@ export function NodeInspectorPanel({
   }
 
   // Default Feature Architecture Overview (quiet, breathable hierarchy)
-  const endpointCount = workflow.nodes.filter(
-    (n) => n.type === "endpoint",
-  ).length;
-  const errorNodeCount = workflow.nodes.filter(
-    (n) => n.type === "error",
-  ).length;
+  const endpointCount = workflow.nodes.filter((n) => n.type === 'endpoint').length;
+  const errorNodeCount = workflow.nodes.filter((n) => n.type === 'error').length;
 
   return (
-    <aside className="h-full flex flex-col bg-white dark:bg-[#181B1F] border-l border-[#D9DDD6] dark:border-[#2D323B] overflow-y-auto">
+    <aside className="h-full flex flex-col bg-white dark:bg-[#181B1F] overflow-y-auto">
       <div className="p-5 space-y-6">
         <div className="space-y-2">
-          <div className="text-xs text-[#5B645E] dark:text-[#8E96A0]">
-            {workflow.metadata.domain}
+          <div className="flex items-start justify-between gap-3">
+            <div className="text-xs text-[#5B645E] dark:text-[#8E96A0]">
+              {workflow.metadata.domain}
+            </div>
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="-mt-1 -mr-1.5 p-1.5 rounded-md text-[#5B645E] dark:text-[#8E96A0] hover:bg-[#EDEFEA] dark:hover:bg-[#21252B] hover:text-[#141917] dark:hover:text-[#EAECEF] transition-colors shrink-0"
+                aria-label="Close inspector panel"
+                title="Close inspector panel"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
           <h2 className="text-lg font-semibold text-[#141917] dark:text-[#EAECEF] leading-snug">
             {workflow.metadata.title}
@@ -486,25 +558,19 @@ export function NodeInspectorPanel({
         {/* Clean unboxed summary figures */}
         <div className="grid grid-cols-3 gap-4 py-4 border-y border-[#EDEFEA] dark:border-[#21252B]">
           <div>
-            <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0]">
-              Steps
-            </div>
+            <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0]">Steps</div>
             <div className="text-lg font-semibold tabular-nums text-[#141917] dark:text-[#EAECEF] mt-0.5 font-display">
               {workflow.nodes.length}
             </div>
           </div>
           <div>
-            <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0]">
-              Endpoints
-            </div>
+            <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0]">Endpoints</div>
             <div className="text-lg font-semibold tabular-nums text-[#0F52BA] dark:text-[#5CA3FF] mt-0.5 font-display">
               {endpointCount}
             </div>
           </div>
           <div>
-            <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0]">
-              Error paths
-            </div>
+            <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0]">Error paths</div>
             <div className="text-lg font-semibold tabular-nums text-[#C2272D] dark:text-[#F06469] mt-0.5 font-display">
               {errorNodeCount}
             </div>
@@ -535,11 +601,11 @@ export function NodeInspectorPanel({
                 </span>
                 <span
                   className={`text-[11px] shrink-0 ${
-                    node.type === "error"
-                      ? "text-[#C2272D] dark:text-[#F06469] font-medium"
-                      : node.type === "endpoint"
-                        ? "text-[#0F52BA] dark:text-[#5CA3FF] font-medium"
-                        : "text-[#5B645E] dark:text-[#8E96A0]"
+                    node.type === 'error'
+                      ? 'text-[#C2272D] dark:text-[#F06469] font-medium'
+                      : node.type === 'endpoint'
+                        ? 'text-[#0F52BA] dark:text-[#5CA3FF] font-medium'
+                        : 'text-[#5B645E] dark:text-[#8E96A0]'
                   }`}
                 >
                   {NODE_TYPE_LABELS[node.type] ?? node.type}
