@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef } from "react";
 import {
   Background,
   BackgroundVariant,
+  Connection,
+  ConnectionLineType,
+  ConnectionMode,
   Controls,
   Edge,
   MiniMap,
@@ -13,7 +16,7 @@ import {
   useNodesState,
   useReactFlow,
 } from "@xyflow/react";
-import { ChevronLeft, ChevronRight, FileUp, Square } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileUp, Plus, Square } from "lucide-react";
 import {
   SmartEdgeProvider,
   createSmartEdge,
@@ -43,6 +46,9 @@ interface InnerCanvasProps {
   onSimNext: () => void;
   onSimStop: () => void;
   onDropMarkdownFile: (file: File) => void;
+  onOpenRadialMenu?: (anchor: { x: number; y: number }) => void;
+  onConnectNodes?: (connection: { source: string; target: string }) => void;
+  hasHighlightChanges?: boolean;
   isDark: boolean;
 }
 
@@ -67,6 +73,9 @@ function InnerGraphCanvas({
   onSimNext,
   onSimStop,
   onDropMarkdownFile,
+  onOpenRadialMenu,
+  onConnectNodes,
+  hasHighlightChanges = false,
   isDark,
 }: InnerCanvasProps) {
   const { fitView } = useReactFlow();
@@ -172,31 +181,121 @@ function InnerGraphCanvas({
     }
   };
 
+  const canvasWrapperRef = useRef<HTMLDivElement>(null);
+  const middleClickStartRef = useRef<{
+    x: number;
+    y: number;
+    opened: boolean;
+  } | null>(null);
+
+  const isInteractiveTarget = (target: EventTarget | null) => {
+    if (!(target instanceof Element)) return false;
+    return Boolean(
+      target.closest(
+        "button, input, textarea, select, a, .react-flow__controls, .react-flow__minimap",
+      ),
+    );
+  };
+
+  const openRadialAt = (x: number, y: number) => {
+    onOpenRadialMenu?.({ x, y });
+  };
+
+  const handleMiddleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 1 || !onOpenRadialMenu) return;
+    if (isInteractiveTarget(e.target)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    middleClickStartRef.current = { x: e.clientX, y: e.clientY, opened: false };
+  };
+
+  const handleMiddleMouseUp = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 1 || !onOpenRadialMenu) return;
+    const start = middleClickStartRef.current;
+    middleClickStartRef.current = null;
+    if (!start || start.opened) return;
+    const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+    if (moved < 8) {
+      e.preventDefault();
+      e.stopPropagation();
+      openRadialAt(e.clientX, e.clientY);
+    }
+  };
+
+  const handleAuxClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 1 || !onOpenRadialMenu) return;
+    if (isInteractiveTarget(e.target)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const start = middleClickStartRef.current;
+    if (start && !start.opened) {
+      start.opened = true;
+      middleClickStartRef.current = null;
+      openRadialAt(e.clientX, e.clientY);
+    }
+  };
+
+  const handleOpenCenteredRadial = () => {
+    if (!onOpenRadialMenu) return;
+    const rect = canvasWrapperRef.current?.getBoundingClientRect();
+    if (rect) {
+      openRadialAt(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    } else {
+      openRadialAt(window.innerWidth / 2, window.innerHeight / 2);
+    }
+  };
+
+  const handleConnect = (connection: Connection) => {
+    if (!onConnectNodes) return;
+    if (!connection.source || !connection.target) return;
+    if (connection.source === connection.target) return;
+    onConnectNodes({
+      source: connection.source,
+      target: connection.target,
+    });
+  };
+
   if (rfNodes.length === 0 && nodes.length === 0) {
     return (
       <div
+        ref={canvasWrapperRef}
         onDragOver={handleDragOver}
         onDrop={handleDrop}
+        onMouseDownCapture={handleMiddleMouseDown}
+        onMouseUpCapture={handleMiddleMouseUp}
+        onAuxClick={handleAuxClick}
         className="h-full w-full flex flex-col items-center justify-center bg-[#F6F7F5] dark:bg-[#111315] p-8 text-center"
       >
-        <div className="max-w-md border border-dashed border-[#D9DDD6] dark:border-[#2D323B] bg-white dark:bg-[#181B1F] rounded-lg p-8 space-y-3">
+        <div className="max-w-md border border-dashed border-[#D9DDD6] dark:border-[#2D323B] bg-white dark:bg-[#181B1F] rounded-lg p-8 space-y-4">
           <div className="mx-auto w-10 h-10 rounded-md bg-[#EDEFEA] dark:bg-[#21252B] flex items-center justify-center text-[#5B645E] dark:text-[#8E96A0]">
             <FileUp className="w-5 h-5" />
           </div>
-          <h3 className="text-base font-semibold text-[#141917] dark:text-[#EAECEF]">
-            No workflow nodes defined
-          </h3>
-          <p className="text-sm text-[#5B645E] dark:text-[#8E96A0] leading-relaxed">
-            Drop a{" "}
-            <code className="font-mono text-xs bg-[#EDEFEA] dark:bg-[#21252B] text-[#141917] dark:text-[#EAECEF] px-1.5 py-0.5 rounded">
-              .md
-            </code>{" "}
-            specification file here or add{" "}
-            <code className="font-mono text-xs bg-[#EDEFEA] dark:bg-[#21252B] text-[#141917] dark:text-[#EAECEF] px-1.5 py-0.5 rounded">
-              ## Node: id
-            </code>{" "}
-            blocks in the editor.
-          </p>
+          <div className="space-y-2">
+            <h3 className="text-base font-semibold text-[#141917] dark:text-[#EAECEF]">
+              No workflow nodes defined
+            </h3>
+            <p className="text-sm text-[#5B645E] dark:text-[#8E96A0] leading-relaxed">
+              Drop a{" "}
+              <code className="font-mono text-xs bg-[#EDEFEA] dark:bg-[#21252B] text-[#141917] dark:text-[#EAECEF] px-1.5 py-0.5 rounded">
+                .md
+              </code>{" "}
+              file here, middle-click to open the node menu, or add{" "}
+              <code className="font-mono text-xs bg-[#EDEFEA] dark:bg-[#21252B] text-[#141917] dark:text-[#EAECEF] px-1.5 py-0.5 rounded">
+                ## Node: id
+              </code>{" "}
+              blocks in the editor.
+            </p>
+          </div>
+          {onOpenRadialMenu && (
+            <button
+              type="button"
+              onClick={handleOpenCenteredRadial}
+              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-md bg-[#0F52BA] dark:bg-[#4C9AFF] text-white dark:text-[#111315] text-xs font-medium hover:opacity-90 transition-opacity"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add Node
+            </button>
+          )}
         </div>
       </div>
     );
@@ -204,8 +303,13 @@ function InnerGraphCanvas({
 
   return (
     <div
+      ref={canvasWrapperRef}
+      data-testid="workflow-canvas-surface"
       onDragOver={handleDragOver}
       onDrop={handleDrop}
+      onMouseDownCapture={handleMiddleMouseDown}
+      onMouseUpCapture={handleMiddleMouseUp}
+      onAuxClick={handleAuxClick}
       className="h-full w-full relative bg-[#F6F7F5] dark:bg-[#111315]"
     >
       <SmartEdgeProvider nodes={rfNodes}>
@@ -221,6 +325,15 @@ function InnerGraphCanvas({
             onSelectNode(null);
             onSelectEdge(null);
           }}
+          onConnect={onConnectNodes ? handleConnect : undefined}
+          nodesConnectable={Boolean(onConnectNodes)}
+          connectionMode={ConnectionMode.Loose}
+          connectionLineType={ConnectionLineType.SmoothStep}
+          connectionLineStyle={{
+            stroke: isDark ? "#5CA3FF" : "#0F52BA",
+            strokeWidth: 2,
+          }}
+          panOnDrag={[0, 2]}
           fitView
           fitViewOptions={{ padding: 0.18 }}
           minZoom={0.25}
@@ -246,6 +359,8 @@ function InnerGraphCanvas({
             }
             nodeColor={(n) => {
               const d = n.data as FlowNodeData | undefined;
+              if (d?.changeStatus === "added") return isDark ? "#48B884" : "#157347";
+              if (d?.changeStatus === "modified") return isDark ? "#E2A23B" : "#A86400";
               const t = d?.spec?.type;
               if (t === "error") return isDark ? "#F06469" : "#C2272D";
               if (t === "endpoint") return isDark ? "#5CA3FF" : "#0F52BA";
@@ -256,23 +371,64 @@ function InnerGraphCanvas({
             }}
           />
 
-          {/* Quiet Drafting Legend */}
-          <Panel position="bottom-left" className="!m-3">
-            <div className="bg-white/95 dark:bg-[#181B1F]/95 border border-[#D9DDD6] dark:border-[#2D323B] rounded-md px-3 py-1.5 flex items-center gap-4 text-[11px] text-[#5B645E] dark:text-[#8E96A0]">
+          {/* Quiet Drafting Legend (centered between Controls and MiniMap) */}
+          <Panel position="bottom-center" className="!m-3">
+            <div className="bg-white/95 dark:bg-[#181B1F]/95 border border-[#D9DDD6] dark:border-[#2D323B] rounded-md px-3 py-1.5 flex items-center gap-3.5 text-[11px] text-[#5B645E] dark:text-[#8E96A0]">
               <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <span className="w-3.5 h-0.5 bg-[#0F52BA] dark:bg-[#5CA3FF] inline-block" />
+                <span className="w-3 h-0.5 bg-[#0F52BA] dark:bg-[#5CA3FF] inline-block" />
                 Data flow
               </span>
               <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <span className="w-3.5 h-0.5 bg-[#157347] dark:bg-[#48B884] inline-block" />
+                <span className="w-3 h-0.5 bg-[#157347] dark:bg-[#48B884] inline-block" />
                 Success
               </span>
               <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <span className="w-3.5 h-0.5 border-t-2 border-dashed border-[#C2272D] dark:border-[#F06469] inline-block" />
+                <span className="w-3 h-0.5 border-t-2 border-dashed border-[#C2272D] dark:border-[#F06469] inline-block" />
                 Error path
               </span>
+              {hasHighlightChanges && (
+                <>
+                  <span
+                    className="h-3 w-px bg-[#D9DDD6] dark:bg-[#2D323B]"
+                    aria-hidden="true"
+                  />
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[#157347] dark:text-[#48B884] font-medium">
+                    <span className="w-2.5 h-2.5 rounded-sm bg-[#157347] dark:bg-[#48B884] inline-block" />
+                    Added
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[#A86400] dark:text-[#E2A23B] font-medium">
+                    <span className="w-2.5 h-2.5 rounded-sm bg-[#A86400] dark:bg-[#E2A23B] inline-block" />
+                    Edited
+                  </span>
+                </>
+              )}
             </div>
           </Panel>
+
+          {/* Unobtrusive Add-Node Control & Gesture Hint */}
+          {onOpenRadialMenu && !simScenarioName && (
+            <Panel position="top-center" className="!mt-3">
+              <div className="bg-white/95 dark:bg-[#181B1F]/95 border border-[#D9DDD6] dark:border-[#2D323B] rounded-md px-2.5 py-1 flex items-center gap-2.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={handleOpenCenteredRadial}
+                  aria-label="Open add node radial menu"
+                  title="Middle-click anywhere on canvas to open radial menu"
+                  className="inline-flex items-center gap-1 font-medium text-[#0F52BA] dark:text-[#5CA3FF] hover:underline whitespace-nowrap cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add node
+                </button>
+                <span
+                  className="h-3 w-px bg-[#D9DDD6] dark:bg-[#2D323B] hidden sm:inline-block"
+                  aria-hidden="true"
+                />
+                <span className="text-[#5B645E] dark:text-[#8E96A0] hidden sm:inline whitespace-nowrap">
+                  Middle-click to add · Drag handles to connect
+                </span>
+              </div>
+            </Panel>
+          )}
 
           {simScenarioName && (
             <Panel position="top-center" className="!mt-3">

@@ -5,6 +5,10 @@ import {
   WorkflowEdgeSpec,
   WorkflowNodeSpec,
 } from "../types/workflow";
+import {
+  buildEdgeDiffKey,
+  WorkflowDiff,
+} from "../features/manualEdit/markdownDiff";
 
 const NODE_WIDTH = 288;
 const NODE_BASE_HEIGHT = 104;
@@ -22,6 +26,7 @@ export interface FlowNodeData extends Record<string, unknown> {
   isSimActive: boolean;
   isSimVisited: boolean;
   isDimmed: boolean;
+  changeStatus?: "added" | "modified";
 }
 
 export function buildLayoutGraph(
@@ -33,6 +38,7 @@ export function buildLayoutGraph(
   simVisitedEdgeIds: Set<string>,
   pathFilter: "all" | "happy" | "error",
   isDark = false,
+  workflowDiff: WorkflowDiff | null = null,
 ): { nodes: Node<FlowNodeData>[]; edges: Edge[] } {
   const filteredEdges = edgeSpecs.filter((edge) => {
     if (pathFilter === "happy") return edge.kind !== "error";
@@ -94,6 +100,12 @@ export function buildLayoutGraph(
     const height = estimateNodeHeight(spec);
     const isSimActive = simActiveNodeId === spec.id;
     const isSimVisited = simVisitedNodeIds.has(spec.id);
+    let changeStatus: "added" | "modified" | undefined;
+    if (workflowDiff?.addedNodeIds.has(spec.id)) {
+      changeStatus = "added";
+    } else if (workflowDiff?.modifiedNodeIds.has(spec.id)) {
+      changeStatus = "modified";
+    }
 
     return {
       id: spec.id,
@@ -109,6 +121,7 @@ export function buildLayoutGraph(
         isSimActive,
         isSimVisited,
         isDimmed: isSimulationRunning && !isSimActive && !isSimVisited,
+        changeStatus,
       },
     };
   });
@@ -118,73 +131,114 @@ export function buildLayoutGraph(
     const isSuccess = edge.kind === "success";
     const isAsync = edge.kind === "async";
     const isHighlighted = simVisitedEdgeIds.has(edge.id);
+    const edgeKey = buildEdgeDiffKey(edge.source, edge.target);
+    const isDiffAdded = Boolean(workflowDiff?.addedEdgeKeys.has(edgeKey));
+    const isDiffModified = Boolean(workflowDiff?.modifiedEdgeKeys.has(edgeKey));
 
-    const strokeColor = isDark
-      ? isError
-        ? "#F06469"
-        : isSuccess
-          ? "#48B884"
-          : isAsync
-            ? "#E2A23B"
-            : "#5CA3FF"
-      : isError
-        ? "#C2272D"
-        : isSuccess
-          ? "#157347"
-          : isAsync
-            ? "#A86400"
-            : "#0F52BA";
+    const strokeColor = isDiffAdded
+      ? isDark
+        ? "#48B884"
+        : "#157347"
+      : isDiffModified
+        ? isDark
+          ? "#E2A23B"
+          : "#A86400"
+        : isDark
+          ? isError
+            ? "#F06469"
+            : isSuccess
+              ? "#48B884"
+              : isAsync
+                ? "#E2A23B"
+                : "#5CA3FF"
+          : isError
+            ? "#C2272D"
+            : isSuccess
+              ? "#157347"
+              : isAsync
+                ? "#A86400"
+                : "#0F52BA";
 
-    const labelFill = isDark
-      ? isError
-        ? "#F8A5A8"
-        : isSuccess
-          ? "#8EDCB6"
-          : isAsync
-            ? "#F2C678"
-            : "#D6DCE5"
-      : isError
-        ? "#931B20"
-        : isSuccess
-          ? "#105534"
-          : isAsync
-            ? "#7D4A00"
-            : "#141917";
+    const labelFill = isDiffAdded
+      ? isDark
+        ? "#8EDCB6"
+        : "#105534"
+      : isDiffModified
+        ? isDark
+          ? "#F2C678"
+          : "#7D4A00"
+        : isDark
+          ? isError
+            ? "#F8A5A8"
+            : isSuccess
+              ? "#8EDCB6"
+              : isAsync
+                ? "#F2C678"
+                : "#D6DCE5"
+          : isError
+            ? "#931B20"
+            : isSuccess
+              ? "#105534"
+              : isAsync
+                ? "#7D4A00"
+                : "#141917";
 
-    const labelBgFill = isDark
-      ? isError
-        ? "#2A1517"
-        : isSuccess
-          ? "#12261E"
-          : isAsync
-            ? "#281F12"
-            : "#181B1F"
-      : isError
-        ? "#FDF2F2"
-        : isSuccess
-          ? "#EFF8F3"
-          : isAsync
-            ? "#FCF6EB"
-            : "#FFFFFF";
+    const labelBgFill = isDiffAdded
+      ? isDark
+        ? "#12261E"
+        : "#EFF8F3"
+      : isDiffModified
+        ? isDark
+          ? "#281F12"
+          : "#FCF6EB"
+        : isDark
+          ? isError
+            ? "#2A1517"
+            : isSuccess
+              ? "#12261E"
+              : isAsync
+                ? "#281F12"
+                : "#181B1F"
+          : isError
+            ? "#FDF2F2"
+            : isSuccess
+              ? "#EFF8F3"
+              : isAsync
+                ? "#FCF6EB"
+                : "#FFFFFF";
 
-    const labelBorderStroke = isDark
-      ? isError
-        ? "#5C2629"
-        : isSuccess
-          ? "#234C3A"
-          : isAsync
-            ? "#57401B"
-            : "#2D323B"
-      : isError
-        ? "#F2C6C8"
-        : isSuccess
-          ? "#BEE0CD"
-          : isAsync
-            ? "#EBD3A4"
-            : "#D9DDD6";
+    const labelBorderStroke = isDiffAdded
+      ? isDark
+        ? "#234C3A"
+        : "#BEE0CD"
+      : isDiffModified
+        ? isDark
+          ? "#57401B"
+          : "#EBD3A4"
+        : isDark
+          ? isError
+            ? "#5C2629"
+            : isSuccess
+              ? "#234C3A"
+              : isAsync
+                ? "#57401B"
+                : "#2D323B"
+          : isError
+            ? "#F2C6C8"
+            : isSuccess
+              ? "#BEE0CD"
+              : isAsync
+                ? "#EBD3A4"
+                : "#D9DDD6";
 
     const opacity =
       isSimulationRunning && !isHighlighted ? 0.22 : isError ? 0.94 : 0.88;
+
+    const strokeWidth = isHighlighted
+      ? 3
+      : isDiffAdded || isDiffModified
+        ? 2.4
+        : 1.6;
 
     return {
       id: edge.id,
@@ -192,7 +246,14 @@ export function buildLayoutGraph(
       target: edge.target,
       label: edge.label,
       animated: isHighlighted || isAsync,
-      data: { spec: edge },
+      data: {
+        spec: edge,
+        changeStatus: isDiffAdded
+          ? "added"
+          : isDiffModified
+            ? "modified"
+            : undefined,
+      },
       markerEnd: {
         type: MarkerType.ArrowClosed,
         width: 15,
@@ -201,14 +262,14 @@ export function buildLayoutGraph(
       },
       style: {
         stroke: strokeColor,
-        strokeWidth: isHighlighted ? 3 : 1.6,
+        strokeWidth,
         strokeDasharray: isError ? "6 4" : isAsync ? "4 4" : undefined,
         opacity,
       },
       labelStyle: {
         fill: labelFill,
         fontSize: 11,
-        fontWeight: 500,
+        fontWeight: isDiffAdded || isDiffModified ? 600 : 500,
         fontFamily: "Public Sans, sans-serif",
       },
       labelBgStyle: {

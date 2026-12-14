@@ -17,6 +17,7 @@ import {
   oneLight,
 } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import { ParseDiagnostic } from '../types/workflow';
+import { computeDiffSummary, computeLineDiff } from '../features/manualEdit';
 
 type EditorViewMode = 'source' | 'preview';
 
@@ -31,6 +32,11 @@ interface MarkdownSpecEditorProps {
   edgeCount: number;
   onExportJson: () => void;
   onClose?: () => void;
+  readOnly?: boolean;
+  statusLabel?: string;
+  originalMarkdown?: string;
+  highlightChanges?: boolean;
+  onToggleHighlightChanges?: () => void;
 }
 
 function splitFrontmatter(raw: string): {
@@ -70,6 +76,11 @@ export function MarkdownSpecEditor({
   edgeCount,
   onExportJson,
   onClose,
+  readOnly = false,
+  statusLabel,
+  originalMarkdown,
+  highlightChanges = false,
+  onToggleHighlightChanges,
 }: MarkdownSpecEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState(false);
@@ -104,6 +115,18 @@ export function MarkdownSpecEditor({
   const warningCount = diagnostics.filter((d) => d.severity === 'warning').length;
 
   const { frontmatter, body } = useMemo(() => splitFrontmatter(value), [value]);
+
+  const showDiffView =
+    highlightChanges && originalMarkdown !== undefined && !readOnly;
+  const lineDiff = useMemo(
+    () =>
+      showDiffView ? computeLineDiff(originalMarkdown, value) : [],
+    [showDiffView, originalMarkdown, value],
+  );
+  const diffSummary = useMemo(
+    () => computeDiffSummary(lineDiff),
+    [lineDiff],
+  );
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(value);
@@ -141,88 +164,32 @@ export function MarkdownSpecEditor({
   return (
     <div className="flex flex-col h-full bg-white dark:bg-[#181B1F]">
       {/* Editor Header */}
-      <div className="px-4 py-2.5 border-b border-[#D9DDD6] dark:border-[#2D323B] flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <div className="text-xs font-semibold text-[#141917] dark:text-[#EAECEF] truncate">
-            {fileName}
-          </div>
-          <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0] tabular-nums mt-0.5 truncate">
-            {nodeCount} nodes, {edgeCount} flows, {lineCount} lines
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          {/* Source / Compiled Preview Toggle */}
-          <div
-            className="h-7 flex items-center gap-0.5 p-0.5 bg-[#EDEFEA] dark:bg-[#21252B] rounded-md border border-[#D9DDD6] dark:border-[#2D323B]"
-            role="group"
-            aria-label="Markdown view format"
-          >
-            <button
-              type="button"
-              onClick={() => setViewMode('source')}
-              aria-pressed={viewMode === 'source'}
-              className={`h-full inline-flex items-center gap-1 px-2 text-[11px] font-medium rounded-sm transition-colors whitespace-nowrap ${
-                viewMode === 'source'
-                  ? 'bg-white dark:bg-[#181B1F] text-[#141917] dark:text-[#EAECEF]'
-                  : 'text-[#5B645E] dark:text-[#8E96A0] hover:text-[#141917] dark:hover:text-[#EAECEF]'
-              }`}
-              title="Edit raw markdown"
+      <div className="px-4 py-2.5 border-b border-[#D9DDD6] dark:border-[#2D323B] flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <span
+              className="text-xs font-semibold text-[#141917] dark:text-[#EAECEF] truncate"
+              title={fileName}
             >
-              <Code2 className="w-3 h-3" />
-              Text
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('preview')}
-              aria-pressed={viewMode === 'preview'}
-              className={`h-full inline-flex items-center gap-1 px-2 text-[11px] font-medium rounded-sm transition-colors whitespace-nowrap ${
-                viewMode === 'preview'
-                  ? 'bg-white dark:bg-[#181B1F] text-[#141917] dark:text-[#EAECEF]'
-                  : 'text-[#5B645E] dark:text-[#8E96A0] hover:text-[#141917] dark:hover:text-[#EAECEF]'
-              }`}
-              title="View compiled markdown"
-            >
-              <Eye className="w-3 h-3" />
-              Compiled
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="h-7 inline-flex items-center gap-1 px-2 text-[11px] font-medium text-[#141917] dark:text-[#EAECEF] bg-[#F6F7F5] dark:bg-[#21252B] border border-[#D9DDD6] dark:border-[#2D323B] rounded-md hover:bg-[#EDEFEA] dark:hover:bg-[#2A2F37] transition-colors whitespace-nowrap"
-            title="Copy Markdown source"
-            aria-label="Copy Markdown source"
-          >
-            {copied ? (
-              <Check className="w-3.5 h-3.5 text-[#157347] dark:text-[#48B884]" />
-            ) : (
-              <Copy className="w-3.5 h-3.5 text-[#5B645E] dark:text-[#8E96A0]" />
+              {fileName}
+            </span>
+            {statusLabel && (
+              <span
+                className={`text-[10px] font-medium px-1.5 py-0.5 rounded whitespace-nowrap shrink-0 ${
+                  readOnly
+                    ? 'bg-[#EDEFEA] dark:bg-[#21252B] text-[#5B645E] dark:text-[#98A0AB]'
+                    : 'bg-[#EBF2FC] dark:bg-[#17243A] text-[#0F52BA] dark:text-[#8BBFFF]'
+                }`}
+              >
+                {statusLabel}
+              </span>
             )}
-          </button>
-          <button
-            type="button"
-            onClick={handleDownloadMd}
-            className="h-7 inline-flex items-center gap-1 px-2 text-[11px] font-medium text-[#141917] dark:text-[#EAECEF] bg-[#F6F7F5] dark:bg-[#21252B] border border-[#D9DDD6] dark:border-[#2D323B] rounded-md hover:bg-[#EDEFEA] dark:hover:bg-[#2A2F37] transition-colors whitespace-nowrap"
-            title="Download Markdown file"
-          >
-            <Download className="w-3 h-3 text-[#5B645E] dark:text-[#8E96A0]" />
-            .md
-          </button>
-          <button
-            type="button"
-            onClick={onExportJson}
-            className="h-7 inline-flex items-center px-2 text-[11px] font-medium text-[#141917] dark:text-[#EAECEF] bg-[#F6F7F5] dark:bg-[#21252B] border border-[#D9DDD6] dark:border-[#2D323B] rounded-md hover:bg-[#EDEFEA] dark:hover:bg-[#2A2F37] transition-colors whitespace-nowrap"
-            title="Export parsed JSON"
-          >
-            JSON
-          </button>
+          </div>
           {onClose && (
             <button
               type="button"
               onClick={onClose}
-              className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[#5B645E] dark:text-[#8E96A0] hover:bg-[#EDEFEA] dark:hover:bg-[#21252B] hover:text-[#141917] dark:hover:text-[#EAECEF] transition-colors"
+              className="h-6 w-6 inline-flex items-center justify-center rounded-md text-[#5B645E] dark:text-[#8E96A0] hover:bg-[#EDEFEA] dark:hover:bg-[#21252B] hover:text-[#141917] dark:hover:text-[#EAECEF] transition-colors shrink-0"
               aria-label="Close markdown panel"
               title="Close markdown panel"
             >
@@ -230,22 +197,192 @@ export function MarkdownSpecEditor({
             </button>
           )}
         </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-[11px] text-[#5B645E] dark:text-[#8E96A0] tabular-nums whitespace-nowrap">
+            {nodeCount} nodes · {edgeCount} flows · {lineCount} lines
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {/* Source / Compiled Preview Toggle */}
+            <div
+              className="h-7 flex items-center gap-0.5 p-0.5 bg-[#EDEFEA] dark:bg-[#21252B] rounded-md border border-[#D9DDD6] dark:border-[#2D323B]"
+              role="group"
+              aria-label="Markdown view format"
+            >
+              <button
+                type="button"
+                onClick={() => setViewMode('source')}
+                aria-pressed={viewMode === 'source'}
+                className={`h-full inline-flex items-center gap-1 px-2 text-[11px] font-medium rounded-sm transition-colors whitespace-nowrap ${
+                  viewMode === 'source'
+                    ? 'bg-white dark:bg-[#181B1F] text-[#141917] dark:text-[#EAECEF]'
+                    : 'text-[#5B645E] dark:text-[#8E96A0] hover:text-[#141917] dark:hover:text-[#EAECEF]'
+                }`}
+                title="Edit raw markdown"
+              >
+                <Code2 className="w-3 h-3" />
+                Text
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('preview')}
+                aria-pressed={viewMode === 'preview'}
+                className={`h-full inline-flex items-center gap-1 px-2 text-[11px] font-medium rounded-sm transition-colors whitespace-nowrap ${
+                  viewMode === 'preview'
+                    ? 'bg-white dark:bg-[#181B1F] text-[#141917] dark:text-[#EAECEF]'
+                    : 'text-[#5B645E] dark:text-[#8E96A0] hover:text-[#141917] dark:hover:text-[#EAECEF]'
+                }`}
+                title="View compiled markdown"
+              >
+                <Eye className="w-3 h-3" />
+                Compiled
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="h-7 inline-flex items-center gap-1 px-2 text-[11px] font-medium text-[#141917] dark:text-[#EAECEF] bg-[#F6F7F5] dark:bg-[#21252B] border border-[#D9DDD6] dark:border-[#2D323B] rounded-md hover:bg-[#EDEFEA] dark:hover:bg-[#2A2F37] transition-colors whitespace-nowrap"
+              title="Copy Markdown source"
+              aria-label="Copy Markdown source"
+            >
+              {copied ? (
+                <Check className="w-3.5 h-3.5 text-[#157347] dark:text-[#48B884]" />
+              ) : (
+                <Copy className="w-3.5 h-3.5 text-[#5B645E] dark:text-[#8E96A0]" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadMd}
+              className="h-7 inline-flex items-center gap-1 px-2 text-[11px] font-medium text-[#141917] dark:text-[#EAECEF] bg-[#F6F7F5] dark:bg-[#21252B] border border-[#D9DDD6] dark:border-[#2D323B] rounded-md hover:bg-[#EDEFEA] dark:hover:bg-[#2A2F37] transition-colors whitespace-nowrap"
+              title="Download Markdown file"
+            >
+              <Download className="w-3 h-3 text-[#5B645E] dark:text-[#8E96A0]" />
+              .md
+            </button>
+            <button
+              type="button"
+              onClick={onExportJson}
+              className="h-7 inline-flex items-center px-2 text-[11px] font-medium text-[#141917] dark:text-[#EAECEF] bg-[#F6F7F5] dark:bg-[#21252B] border border-[#D9DDD6] dark:border-[#2D323B] rounded-md hover:bg-[#EDEFEA] dark:hover:bg-[#2A2F37] transition-colors whitespace-nowrap"
+              title="Export parsed JSON"
+            >
+              JSON
+            </button>
+          </div>
+        </div>
       </div>
 
-      {/* Editor Body: Raw Text or Compiled Markdown */}
+      {/* Editor Body: Diff View, Raw Text, or Compiled Markdown */}
       <div className="flex-1 min-h-0 relative overflow-hidden">
-        {viewMode === 'source' ? (
+        {viewMode === 'source' && showDiffView ? (
+          <div
+            data-testid="markdown-diff-view"
+            className="w-full h-full flex flex-col bg-[#FAFBF9] dark:bg-[#14171A]"
+          >
+            <div className="shrink-0 px-4 py-2 border-b border-[#D9DDD6] dark:border-[#2D323B] bg-[#EFF8F3] dark:bg-[#12261E] flex items-center justify-between gap-2 text-[11px]">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-semibold text-[#157347] dark:text-[#48B884] whitespace-nowrap">
+                  Diff vs original
+                </span>
+                {diffSummary.hasChanges ? (
+                  <span className="font-mono tabular-nums text-[#5B645E] dark:text-[#98A0AB] whitespace-nowrap">
+                    <span className="text-[#157347] dark:text-[#48B884] font-medium">
+                      +{diffSummary.addedLines}
+                    </span>{' '}
+                    /{' '}
+                    <span className="text-[#C2272D] dark:text-[#F06469] font-medium">
+                      −{diffSummary.removedLines}
+                    </span>
+                  </span>
+                ) : (
+                  <span className="text-[#5B645E] dark:text-[#98A0AB] truncate">
+                    No differences found
+                  </span>
+                )}
+              </div>
+              {onToggleHighlightChanges && (
+                <button
+                  type="button"
+                  onClick={onToggleHighlightChanges}
+                  className="text-[11px] font-medium text-[#157347] dark:text-[#8EDCB6] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Edit raw text
+                </button>
+              )}
+            </div>
+            <div className="flex-1 overflow-auto font-mono text-[11.5px] leading-[1.65]">
+              {lineDiff.map((line, idx) => {
+                const isAdded = line.type === 'added';
+                const isRemoved = line.type === 'removed';
+                const rowClass = isAdded
+                  ? 'bg-[#E6F6EC] dark:bg-[#122D21] border-l-2 border-[#157347] dark:border-[#48B884] text-[#0D4A2C] dark:text-[#B8F0D3]'
+                  : isRemoved
+                    ? 'bg-[#FCEBEC] dark:bg-[#31171A] border-l-2 border-[#C2272D] dark:border-[#F06469] text-[#8E1B20] dark:text-[#F8B4B7] line-through decoration-[#C2272D]/45 dark:decoration-[#F06469]/45'
+                    : 'border-l-2 border-transparent text-[#5B645E] dark:text-[#8E96A0]';
+                return (
+                  <div
+                    key={idx}
+                    data-diff-type={line.type}
+                    className={`flex min-w-max pr-4 ${rowClass}`}
+                  >
+                    <span className="w-9 shrink-0 select-none text-right pr-2 opacity-60 tabular-nums">
+                      {line.originalLineNumber ?? ''}
+                    </span>
+                    <span className="w-9 shrink-0 select-none text-right pr-2 opacity-60 tabular-nums">
+                      {line.currentLineNumber ?? ''}
+                    </span>
+                    <span
+                      className={`w-5 shrink-0 select-none text-center font-semibold ${
+                        isAdded
+                          ? 'text-[#157347] dark:text-[#48B884]'
+                          : isRemoved
+                            ? 'text-[#C2272D] dark:text-[#F06469]'
+                            : 'opacity-40'
+                      }`}
+                    >
+                      {isAdded ? '+' : isRemoved ? '−' : ' '}
+                    </span>
+                    <span className="whitespace-pre flex-1">
+                      {line.content || ' '}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : viewMode === 'source' ? (
           <textarea
             ref={textareaRef}
             value={value}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(e) => {
+              if (!readOnly) onChange(e.target.value);
+            }}
+            readOnly={readOnly}
             spellCheck={false}
             aria-label="Feature workflow markdown specification"
-            className="w-full h-full resize-none p-5 font-mono text-[12px] leading-[1.7] text-[#141917] dark:text-[#D6DCE5] bg-[#FAFBF9] dark:bg-[#14171A] focus:outline-none selection:bg-[#0F52BA]/15 dark:selection:bg-[#5CA3FF]/25 placeholder:text-[#8E96A0]"
+            className={`w-full h-full resize-none p-5 font-mono text-[12px] leading-[1.7] text-[#141917] dark:text-[#D6DCE5] bg-[#FAFBF9] dark:bg-[#14171A] focus:outline-none selection:bg-[#0F52BA]/15 dark:selection:bg-[#5CA3FF]/25 placeholder:text-[#8E96A0] ${
+              readOnly ? 'opacity-90 cursor-default' : ''
+            }`}
             placeholder="## Node: accounts_table&#10;type: ui&#10;title: Accounts Table&#10;..."
           />
         ) : (
           <div className="w-full h-full overflow-y-auto p-5 bg-[#FAFBF9] dark:bg-[#14171A] text-[#141917] dark:text-[#D6DCE5]">
+            {showDiffView && (
+              <div className="mb-4 px-3 py-2 rounded-md border border-[#BEE0CD] dark:border-[#234C3A] bg-[#EFF8F3] dark:bg-[#12261E] flex items-center justify-between gap-2 text-[11px]">
+                <span className="text-[#157347] dark:text-[#8EDCB6] font-medium">
+                  Highlighting changes on graph (+{diffSummary.addedLines} / −{diffSummary.removedLines} lines)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('source')}
+                  className="font-semibold text-[#157347] dark:text-[#48B884] hover:underline whitespace-nowrap cursor-pointer"
+                >
+                  View line diff
+                </button>
+              </div>
+            )}
             {frontmatter.length > 0 && (
               <dl className="mb-5 pb-4 border-b border-[#D9DDD6] dark:border-[#2D323B] grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-xs">
                 {frontmatter.map((entry) => (

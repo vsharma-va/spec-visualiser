@@ -13,11 +13,38 @@ import {
 import { BANKING_PRESETS } from "./data/bankingPresets";
 import { buildLayoutGraph } from "./parser/dagreLayout";
 import { parseWorkflowMarkdown } from "./parser/markdownWorkflowParser";
-import { LayoutDirection, ParsedWorkflow } from "./types/workflow";
+import {
+  EdgeKind,
+  LayoutDirection,
+  ParsedWorkflow,
+  WorkflowEdgeSpec,
+  WorkflowNodeSpec,
+  WorkflowNodeType,
+} from "./types/workflow";
 import { MarkdownSpecEditor } from "./components/MarkdownSpecEditor";
 import { NodeInspectorPanel } from "./components/NodeInspectorPanel";
 import { SchemaGuideModal } from "./components/SchemaGuideModal";
 import { WorkflowGraphCanvas } from "./components/WorkflowGraphCanvas";
+import {
+  DraftStatusBar,
+  EdgeCreateModal,
+  EdgeDetailsUpdate,
+  NewNodeInput,
+  NodeCreateModal,
+  NodeDetailsUpdate,
+  NodeModalTab,
+  RadialNodeMenu,
+  appendEdgeToMarkdown,
+  appendNodeToMarkdown,
+  computeDiffSummary,
+  computeLineDiff,
+  computeWorkflowDiff,
+  deleteEdgeFromMarkdown,
+  deleteNodeFromMarkdown,
+  updateEdgeInMarkdown,
+  updateNodeDetailsInMarkdown,
+  useDraftMarkdown,
+} from "./features/manualEdit";
 
 type WorkspaceMode = "split" | "graph" | "editor";
 type PathFilter = "all" | "happy" | "error";
@@ -226,6 +253,29 @@ export default function App() {
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
 
+  // Manual graph editing state (radial menu, node creator, drag-to-connect edge creator)
+  const [radialMenu, setRadialMenu] = useState<{
+    open: boolean;
+    anchor: { x: number; y: number } | null;
+  }>({ open: false, anchor: null });
+  const [createNodeType, setCreateNodeType] = useState<WorkflowNodeType | null>(
+    null,
+  );
+  const [editingNodeModal, setEditingNodeModal] = useState<{
+    node: WorkflowNodeSpec;
+    tab: NodeModalTab;
+  } | null>(null);
+  const [highlightChanges, setHighlightChanges] = useState(false);
+  const [pendingEdge, setPendingEdge] = useState<{
+    source: string;
+    target: string;
+  } | null>(null);
+
+  const draft = useDraftMarkdown({
+    originalMarkdown: markdown,
+    originalFileName: fileName,
+  });
+
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const stored = localStorage.getItem(STORAGE_KEY_THEME);
     if (stored === "light" || stored === "dark") return stored;
@@ -341,7 +391,40 @@ export default function App() {
     };
   }, [draggingPane, editorOpen, inspectorOpen, editorWidth, inspectorWidth, workspaceMode]);
 
-  const workflow = useMemo(() => parseWorkflowMarkdown(markdown), [markdown]);
+  const originalWorkflow = useMemo(
+    () => parseWorkflowMarkdown(markdown),
+    [markdown],
+  );
+  const workflow = useMemo(
+    () =>
+      draft.hasDraft
+        ? parseWorkflowMarkdown(draft.activeMarkdown)
+        : originalWorkflow,
+    [draft.hasDraft, draft.activeMarkdown, originalWorkflow],
+  );
+  const displayedEditorMarkdown =
+    draft.hasDraft && draft.editorSourceView === "original"
+      ? markdown
+      : draft.activeMarkdown;
+  const displayedWorkflowForEditor =
+    draft.hasDraft && draft.editorSourceView === "original"
+      ? originalWorkflow
+      : workflow;
+
+  const lineDiffSummary = useMemo(() => {
+    if (!draft.hasDraft) {
+      return { addedLines: 0, removedLines: 0, hasChanges: false };
+    }
+    return computeDiffSummary(computeLineDiff(markdown, draft.activeMarkdown));
+  }, [draft.hasDraft, markdown, draft.activeMarkdown]);
+
+  const workflowDiff = useMemo(() => {
+    if (!draft.hasDraft) return null;
+    return computeWorkflowDiff(originalWorkflow, workflow);
+  }, [draft.hasDraft, originalWorkflow, workflow]);
+
+  const activeHighlightDiff =
+    draft.hasDraft && highlightChanges ? workflowDiff : null;
   const effectiveDirection: LayoutDirection =
     directionOverride ?? workflow.metadata.direction;
 
@@ -395,6 +478,7 @@ export default function App() {
         simVisitedEdgeIds,
         pathFilter,
         isDark,
+        activeHighlightDiff,
       ),
     [
       workflow.nodes,
@@ -405,12 +489,16 @@ export default function App() {
       simVisitedEdgeIds,
       pathFilter,
       isDark,
+      activeHighlightDiff,
     ],
   );
 
   const handleLoadPreset = (presetId: string) => {
     const preset = BANKING_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
+    draft.discardDraft();
+    setHighlightChanges(false);
+    setEditingNodeModal(null);
     setActivePresetId(preset.id);
     setFileName(preset.fileName);
     setMarkdown(preset.markdown);
@@ -434,6 +522,9 @@ export default function App() {
     reader.onload = () => {
       const content = typeof reader.result === "string" ? reader.result : "";
       if (!content) return;
+      draft.discardDraft();
+      setHighlightChanges(false);
+      setEditingNodeModal(null);
       setActivePresetId("custom");
       setFileName(file.name);
       setMarkdown(content);
@@ -445,7 +536,7 @@ export default function App() {
       setLayoutVersion((v) => v + 1);
     };
     reader.readAsText(file);
-  }, []);
+  }, [draft.discardDraft]);
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -486,6 +577,89 @@ export default function App() {
     a.click();
     URL.revokeObjectURL(url);
   };
+
+  const handleCreateNodeSubmit = (input: NewNodeInput) => {
+    let createdNodeId = "";
+    draft.applyDraftMutation((current) => {
+      const existingIds = parseWorkflowMarkdown(current).nodes.map((n) => n.id);
+      const result = appendNodeToMarkdown(current, input, existingIds);
+      createdNodeId = result.nodeId;
+      return result.markdown;
+    });
+    setCreateNodeType(null);
+    setSelectedEdgeId(null);
+    if (createdNodeId) {
+      setSelectedNodeId(createdNodeId);
+    }
+    setLayoutVersion((v) => v + 1);
+  };
+
+  const handleCreateEdgeSubmit = (payload: {
+    source: string;
+    target: string;
+    label: string;
+    kind: EdgeKind;
+  }) => {
+    draft.applyDraftMutation((current) => {
+      return appendEdgeToMarkdown(current, payload).markdown;
+    });
+    setPendingEdge(null);
+    setLayoutVersion((v) => v + 1);
+  };
+
+  const handleUpdateNodeDetails = (
+    nodeId: string,
+    updates: NodeDetailsUpdate,
+  ) => {
+    draft.applyDraftMutation((current) =>
+      updateNodeDetailsInMarkdown(current, nodeId, updates),
+    );
+    setEditingNodeModal(null);
+  };
+
+  const handleToggleHighlightChanges = () => {
+    setHighlightChanges((prev) => {
+      const next = !prev;
+      if (next && draft.editorSourceView === "original") {
+        draft.setEditorSourceView("draft");
+      }
+      return next;
+    });
+  };
+
+  const handleUpdateEdgeDetails = (
+    edge: WorkflowEdgeSpec,
+    updates: EdgeDetailsUpdate,
+  ) => {
+    draft.applyDraftMutation((current) =>
+      updateEdgeInMarkdown(current, edge, updates),
+    );
+  };
+
+  const handleDeleteNode = (nodeId: string) => {
+    draft.applyDraftMutation(
+      (current) => deleteNodeFromMarkdown(current, nodeId).markdown,
+    );
+    setEditingNodeModal(null);
+    setSelectedNodeId(null);
+    setSelectedEdgeId(null);
+    setLayoutVersion((v) => v + 1);
+  };
+
+  const handleDeleteEdge = (edge: WorkflowEdgeSpec) => {
+    draft.applyDraftMutation((current) =>
+      deleteEdgeFromMarkdown(current, edge),
+    );
+    setSelectedEdgeId(null);
+    setLayoutVersion((v) => v + 1);
+  };
+
+  const pendingSourceNode = pendingEdge
+    ? workflow.nodes.find((n) => n.id === pendingEdge.source) ?? null
+    : null;
+  const pendingTargetNode = pendingEdge
+    ? workflow.nodes.find((n) => n.id === pendingEdge.target) ?? null
+    : null;
 
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#F6F7F5] dark:bg-[#111315] text-[#141917] dark:text-[#EAECEF]">
@@ -721,6 +895,28 @@ export default function App() {
         </div>
       </div>
 
+      {/* Draft Copy Status Bar (only visible after manual edits fork the original) */}
+      {draft.hasDraft && (
+        <DraftStatusBar
+          draftFileName={draft.draftFileName}
+          editorSourceView={draft.editorSourceView}
+          highlightChanges={highlightChanges}
+          addedLines={lineDiffSummary.addedLines}
+          removedLines={lineDiffSummary.removedLines}
+          onToggleHighlightChanges={handleToggleHighlightChanges}
+          onChangeView={draft.setEditorSourceView}
+          onSaveToPc={draft.saveDraftToPc}
+          onDiscardDraft={() => {
+            draft.discardDraft();
+            setHighlightChanges(false);
+            setEditingNodeModal(null);
+            setSelectedNodeId(null);
+            setSelectedEdgeId(null);
+            setLayoutVersion((v) => v + 1);
+          }}
+        />
+      )}
+
       {/* Main Split / Focused Workbench Viewport */}
       <main ref={mainRef} className="relative flex-1 min-h-0 flex overflow-hidden">
         {/* Floating reopen button for closed Markdown viewer */}
@@ -769,14 +965,33 @@ export default function App() {
               }
             >
               <MarkdownSpecEditor
-                fileName={fileName}
-                value={markdown}
+                fileName={
+                  draft.hasDraft && draft.editorSourceView === "draft"
+                    ? draft.draftFileName
+                    : fileName
+                }
+                value={displayedEditorMarkdown}
                 onChange={(next) => {
-                  setMarkdown(next);
+                  if (draft.hasDraft) {
+                    draft.setWorkingDraft(next);
+                  } else {
+                    setMarkdown(next);
+                  }
                 }}
-                diagnostics={workflow.diagnostics}
-                nodeCount={workflow.nodes.length}
-                edgeCount={workflow.edges.length}
+                readOnly={draft.hasDraft && draft.editorSourceView === "original"}
+                statusLabel={
+                  draft.hasDraft
+                    ? draft.editorSourceView === "original"
+                      ? "Original (unchanged)"
+                      : "Draft copy"
+                    : undefined
+                }
+                originalMarkdown={draft.hasDraft ? markdown : undefined}
+                highlightChanges={draft.hasDraft && highlightChanges}
+                onToggleHighlightChanges={handleToggleHighlightChanges}
+                diagnostics={displayedWorkflowForEditor.diagnostics}
+                nodeCount={displayedWorkflowForEditor.nodes.length}
+                edgeCount={displayedWorkflowForEditor.edges.length}
                 onExportJson={handleExportJson}
                 onClose={
                   workspaceMode === "split"
@@ -849,6 +1064,11 @@ export default function App() {
                 setSimStepIndex(0);
               }}
               onDropMarkdownFile={loadFile}
+              onOpenRadialMenu={(anchor) =>
+                setRadialMenu({ open: true, anchor })
+              }
+              onConnectNodes={(connection) => setPendingEdge(connection)}
+              hasHighlightChanges={Boolean(activeHighlightDiff?.hasChanges)}
               isDark={isDark}
             />
           </div>
@@ -903,6 +1123,15 @@ export default function App() {
                 setSelectedNodeId(null);
                 setSelectedEdgeId(id);
               }}
+              onUpdateNodeDetails={handleUpdateNodeDetails}
+              onOpenFullNodeEditor={(node, tab = "basics") =>
+                setEditingNodeModal({ node, tab })
+              }
+              onUpdateEdgeDetails={handleUpdateEdgeDetails}
+              onDeleteNode={handleDeleteNode}
+              onDeleteEdge={handleDeleteEdge}
+              workflowDiff={activeHighlightDiff}
+              highlightChanges={draft.hasDraft && highlightChanges}
               onClose={() => setInspectorOpen(false)}
             />
           </div>
@@ -923,6 +1152,15 @@ export default function App() {
                 setSelectedNodeId(null);
                 setSelectedEdgeId(id);
               }}
+              onUpdateNodeDetails={handleUpdateNodeDetails}
+              onOpenFullNodeEditor={(node, tab = "basics") =>
+                setEditingNodeModal({ node, tab })
+              }
+              onUpdateEdgeDetails={handleUpdateEdgeDetails}
+              onDeleteNode={handleDeleteNode}
+              onDeleteEdge={handleDeleteEdge}
+              workflowDiff={activeHighlightDiff}
+              highlightChanges={draft.hasDraft && highlightChanges}
               onClose={() => {
                 setSelectedNodeId(null);
                 setSelectedEdgeId(null);
@@ -934,6 +1172,41 @@ export default function App() {
 
       {/* AI Prompt & Markdown Spec Modal */}
       <SchemaGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+
+      {/* Middle-click Radial Node Menu */}
+      <RadialNodeMenu
+        open={radialMenu.open}
+        anchor={radialMenu.anchor}
+        onSelectType={(type) => {
+          setRadialMenu({ open: false, anchor: null });
+          setCreateNodeType(type);
+        }}
+        onClose={() => setRadialMenu({ open: false, anchor: null })}
+      />
+
+      {/* New / Edit Node Details Modal */}
+      <NodeCreateModal
+        open={createNodeType !== null || editingNodeModal !== null}
+        initialType={editingNodeModal?.node.type ?? createNodeType ?? "ui"}
+        initialTab={editingNodeModal?.tab ?? "basics"}
+        editingNode={editingNodeModal?.node ?? null}
+        existingNodeIds={workflow.nodes.map((n) => n.id)}
+        onSubmit={handleCreateNodeSubmit}
+        onSubmitEdit={handleUpdateNodeDetails}
+        onCancel={() => {
+          setCreateNodeType(null);
+          setEditingNodeModal(null);
+        }}
+      />
+
+      {/* Drag-and-Drop Edge Creation Modal */}
+      <EdgeCreateModal
+        open={pendingEdge !== null}
+        sourceNode={pendingSourceNode}
+        targetNode={pendingTargetNode}
+        onSubmit={handleCreateEdgeSubmit}
+        onCancel={() => setPendingEdge(null)}
+      />
     </div>
   );
 }

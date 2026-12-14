@@ -70,7 +70,7 @@ function BankingWorkflowNodeComponent({
   sourcePosition = Position.Right,
   targetPosition = Position.Left,
 }: NodeProps & { data: FlowNodeData }) {
-  const { spec, isSimActive, isSimVisited, isDimmed } = data;
+  const { spec, isSimActive, isSimVisited, isDimmed, changeStatus } = data;
   const meta = NODE_TYPE_META[spec.type];
   const Icon = meta.icon;
 
@@ -83,35 +83,61 @@ function BankingWorkflowNodeComponent({
         : "border-[#0F52BA] dark:border-[#5CA3FF] ring-2 ring-[#0F52BA]/25 dark:ring-[#5CA3FF]/30";
   } else if (selected) {
     borderClass = meta.selectedBorder;
+  } else if (changeStatus === "added") {
+    borderClass =
+      "border-[#157347] dark:border-[#48B884] ring-2 ring-[#157347]/20 dark:ring-[#48B884]/25 bg-[#F4FBF6] dark:bg-[#13221B]";
+  } else if (changeStatus === "modified") {
+    borderClass =
+      "border-[#A86400] dark:border-[#E2A23B] ring-2 ring-[#A86400]/20 dark:ring-[#E2A23B]/25 bg-[#FFFBF2] dark:bg-[#211C13]";
   } else if (isSimVisited) {
     borderClass = "border-[#8E96A0] dark:border-[#565E6B]";
   }
 
+  const baseBgClass =
+    changeStatus === "added" || changeStatus === "modified"
+      ? ""
+      : "bg-white dark:bg-[#181B1F]";
+
   return (
     <div
-      className={`w-[288px] rounded-lg border bg-white dark:bg-[#181B1F] text-left transition-colors duration-150 ${borderClass} ${
+      data-change-status={changeStatus}
+      className={`w-[288px] rounded-lg border text-left transition-colors duration-150 ${baseBgClass} ${borderClass} ${
         isDimmed ? "opacity-30" : "opacity-100"
       }`}
     >
       <Handle
         type="target"
         position={targetPosition}
-        className="!w-2 !h-2 !bg-[#8E96A0] dark:!bg-[#6E7681] !border-2 !border-white dark:!border-[#181B1F]"
+        isConnectable={true}
+        title="Drop connection here"
+        className="!w-3 !h-3 !bg-[#8E96A0] dark:!bg-[#6E7681] !border-2 !border-white dark:!border-[#181B1F] transition-transform duration-150 hover:!scale-125 hover:!bg-[#0F52BA] dark:hover:!bg-[#5CA3FF]"
       />
 
       <div className="px-4 py-3.5 space-y-2">
-        {/* Level 1: Quiet role indicator + optional path */}
-        <div className="flex items-center justify-between gap-3">
+        {/* Level 1: Quiet role indicator + diff tag or path */}
+        <div className="flex items-center justify-between gap-2">
           <span
             className={`inline-flex items-center gap-1.5 text-[11px] font-medium whitespace-nowrap ${meta.accentText}`}
           >
             <Icon className="w-3.5 h-3.5 shrink-0" />
             {meta.label}
           </span>
-          {spec.filePath && (
-            <span className="text-[11px] text-[#5B645E] dark:text-[#8E96A0] truncate max-w-[140px]">
-              {spec.filePath}
+          {changeStatus ? (
+            <span
+              className={`text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded whitespace-nowrap shrink-0 ${
+                changeStatus === "added"
+                  ? "bg-[#157347] dark:bg-[#2F9E68] text-white"
+                  : "bg-[#A86400] dark:bg-[#C68A1E] text-white"
+              }`}
+            >
+              {changeStatus === "added" ? "Added" : "Edited"}
             </span>
+          ) : (
+            spec.filePath && (
+              <span className="text-[11px] text-[#5B645E] dark:text-[#8E96A0] truncate max-w-[140px]">
+                {spec.filePath}
+              </span>
+            )
           )}
         </div>
 
@@ -150,7 +176,9 @@ function BankingWorkflowNodeComponent({
       <Handle
         type="source"
         position={sourcePosition}
-        className="!w-2 !h-2 !bg-[#5B645E] dark:!bg-[#8E96A0] !border-2 !border-white dark:!border-[#181B1F]"
+        isConnectable={true}
+        title="Drag to connect to another node"
+        className="!w-3 !h-3 !bg-[#5B645E] dark:!bg-[#8E96A0] !border-2 !border-white dark:!border-[#181B1F] transition-transform duration-150 hover:!scale-125 hover:!bg-[#0F52BA] dark:hover:!bg-[#5CA3FF]"
       />
     </div>
   );
